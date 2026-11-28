@@ -370,23 +370,25 @@
         return resultado;
     }
 
-    function formatearEtiquetaGol(gol, posicion = 0, total = 1) {
+    function formatearEtiquetaGol(gol, posicion = 0, total = 1, clubesNombres = null) {
         const cant = Math.max(1, Number(total) || 1);
         const pos = clamp(Number(posicion) || 0, 0, cant - 1);
-        const titulo = `Gol ${pos + 1}/${cant}`;
+        const titulo = String(pos + 1);
         if (!gol) {
-            return { titulo, detalle: 'Gol', minuto: '' };
+            return { titulo, detalle: 'Gol', minuto: '', transmision: `Gol ${titulo}` };
         }
+        const fallbackEquipo = (clubesNombres && clubesNombres[gol.equipo])
+            || gol.equipoNombre
+            || (gol.equipo === 'blue' ? 'Visitante' : 'Local');
         const nombreBase = gol.autor
             ? gol.autor
-            : (gol.equipo === 'blue' ? 'Equipo Azul' : 'Equipo Rojo');
-        const sufijoEc = gol.enContra ? ' (En contra)' : '';
+            : fallbackEquipo;
+        const sufijoEc = gol.enContra ? ' (EC)' : '';
         const sufijoGolazo = gol.golazo ? ' ★' : '';
-        const detalle = gol.autor
-            ? `Gol de ${nombreBase}${sufijoEc}${sufijoGolazo}`
-            : `Gol ${nombreBase}${sufijoEc}${sufijoGolazo}`;
+        const detalle = `${nombreBase}${sufijoEc}${sufijoGolazo}`;
+        const transmision = `${nombreBase}${sufijoEc} ${titulo}`;
         const minuto = gol.minuto ? `${gol.minuto}'${gol.extra ? '+' : ''}` : '';
-        return { titulo, detalle, minuto };
+        return { titulo, detalle, minuto, transmision };
     }
 
     function navegarIndiceGol(indiceActual = 0, delta = 0, total = 0) {

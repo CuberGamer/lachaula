@@ -688,6 +688,139 @@
         return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
     }
 
+    function parseHexRgb(hex) {
+        const limpio = String(hex || '').trim().replace('#', '');
+        if (/^[0-9a-f]{3}$/i.test(limpio)) {
+            return {
+                r: parseInt(limpio[0] + limpio[0], 16),
+                g: parseInt(limpio[1] + limpio[1], 16),
+                b: parseInt(limpio[2] + limpio[2], 16)
+            };
+        }
+        if (/^[0-9a-f]{6}$/i.test(limpio)) {
+            return {
+                r: parseInt(limpio.slice(0, 2), 16),
+                g: parseInt(limpio.slice(2, 4), 16),
+                b: parseInt(limpio.slice(4, 6), 16)
+            };
+        }
+        return { r: 248, g: 250, b: 252 };
+    }
+
+    function rgbAHex(r, g, b) {
+        const clampByte = n => Math.max(0, Math.min(255, Math.round(n)));
+        return '#' + [clampByte(r), clampByte(g), clampByte(b)]
+            .map(n => n.toString(16).padStart(2, '0'))
+            .join('');
+    }
+
+    function rgbAHsl(r, g, b) {
+        const rn = r / 255;
+        const gn = g / 255;
+        const bn = b / 255;
+        const max = Math.max(rn, gn, bn);
+        const min = Math.min(rn, gn, bn);
+        const l = (max + min) / 2;
+        if (max === min) return { h: 0, s: 0, l };
+        const d = max - min;
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        let h = 0;
+        if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+        else if (max === gn) h = (bn - rn) / d + 2;
+        else h = (rn - gn) / d + 4;
+        return { h: h / 6, s, l };
+    }
+
+    function hslARgb(h, s, l) {
+        if (s === 0) {
+            const v = Math.round(l * 255);
+            return { r: v, g: v, b: v };
+        }
+        const hue2rgb = (p, q, t) => {
+            let tt = t;
+            if (tt < 0) tt += 1;
+            if (tt > 1) tt -= 1;
+            if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+            if (tt < 1 / 2) return q;
+            if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+            return p;
+        };
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        return {
+            r: Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+            g: Math.round(hue2rgb(p, q, h) * 255),
+            b: Math.round(hue2rgb(p, q, h - 1 / 3) * 255)
+        };
+    }
+
+    function luminanciaRelativa(hex) {
+        const { r, g, b } = parseHexRgb(hex);
+        const canal = c => {
+            const s = c / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * canal(r) + 0.7152 * canal(g) + 0.0722 * canal(b);
+    }
+
+    function distanciaColor(hexA, hexB) {
+        const a = parseHexRgb(hexA);
+        const b = parseHexRgb(hexB);
+        return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+    }
+
+    function ajustarLuminosidad(hex, objetivoL) {
+        const { r, g, b } = parseHexRgb(hex);
+        const { h, s } = rgbAHsl(r, g, b);
+        const l = Math.max(0.08, Math.min(0.96, objetivoL));
+        const sat = s < 0.08 ? s : Math.max(0.45, s);
+        const nuevo = hslARgb(h, sat, l);
+        return rgbAHex(nuevo.r, nuevo.g, nuevo.b);
+    }
+
+    function rgbaDeHex(hex, alpha = 1) {
+        const { r, g, b } = parseHexRgb(hex);
+        const a = Math.max(0, Math.min(1, Number(alpha)));
+        return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+
+    function resolverColoresEquipos(clubLocal, clubVisitante) {
+        const local = typeof clubLocal === 'string' ? obtenerClub(clubLocal) : (clubLocal || obtenerClub('boca'));
+        const visitante = typeof clubVisitante === 'string' ? obtenerClub(clubVisitante) : (clubVisitante || obtenerClub('river'));
+        const baseRed = (local && local.primario) || '#0f2c67';
+        const baseBlue = (visitante && visitante.primario) || '#f8fafc';
+
+        const mismoClub = local && visitante && local.id === visitante.id;
+        const similares = mismoClub || distanciaColor(baseRed, baseBlue) < 68;
+        if (!similares) {
+            return {
+                red: baseRed,
+                blue: baseBlue,
+                mismoColor: false
+            };
+        }
+
+        const rgb = parseHexRgb(baseRed);
+        const hsl = rgbAHsl(rgb.r, rgb.g, rgb.b);
+        let claro;
+        let oscuro;
+        if (hsl.l >= 0.80) {
+            claro = '#ffffff';
+            oscuro = '#64748b';
+        } else if (hsl.l <= 0.25) {
+            claro = ajustarLuminosidad(baseRed, Math.min(0.76, Math.max(0.56, hsl.l + 0.34)));
+            oscuro = ajustarLuminosidad(baseBlue, Math.max(0.14, hsl.l - 0.06));
+        } else {
+            claro = ajustarLuminosidad(baseRed, Math.min(0.82, Math.max(0.64, hsl.l + 0.22)));
+            oscuro = ajustarLuminosidad(baseBlue, Math.max(0.20, Math.min(0.40, hsl.l - 0.20)));
+        }
+        return {
+            red: claro,
+            blue: oscuro,
+            mismoColor: true
+        };
+    }
+
     const ClubesLaChaula = {
         CLUBES: CLUBES_CON_ESCUDO,
         ESTADIOS_CLUBES,
@@ -696,7 +829,10 @@
         obtenerClub,
         obtenerEscudoUrl,
         obtenerTamanoJugadores,
-        crearEscudoSvgDataUrl
+        crearEscudoSvgDataUrl,
+        resolverColoresEquipos,
+        luminanciaRelativa,
+        rgbaDeHex
     };
 
     global.ClubesLaChaula = ClubesLaChaula;

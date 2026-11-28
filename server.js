@@ -327,11 +327,12 @@ function emitirListaSalas() {
     io.emit('salas:lista', listaSalasPublica());
 }
 
-function estadoSalaPublico(room) {
+function estadoSalaPublico(room, jugador = null) {
     return {
         id: room.id,
         nombre: room.nombre,
         conClave: !!room.clave,
+        clave: (jugador && jugador.admin) ? (room.clave || '') : '',
         privada: !!room.privada,
         maxPorEquipo: room.maxJugadores > 0 ? Math.floor(room.maxJugadores / 2) : 0,
         jugadores: room.jugadores.map(j => ({
@@ -353,9 +354,13 @@ function estadoSalaPublico(room) {
             clubes: { ...(room.config.clubes || { red: 'boca', blue: 'river' }) }
         },
         mapa: room.mapa,
+        recomendaciones: Array.isArray(room.recomendaciones) ? room.recomendaciones.slice() : [],
         partido: room.partido ? {
             pausado: !!room.partido.pausado,
             practica: !!room.partido.practica,
+            practicaParticipantes: room.partido.practica && room.partido.practicaParticipantes
+                ? Array.from(room.partido.practicaParticipantes)
+                : [],
             fase: room.partido.fase,
             marcador: { ...room.partido.marcador },
             goles: room.partido.goles.slice()
@@ -365,7 +370,11 @@ function estadoSalaPublico(room) {
 }
 
 function emitirEstadoSala(room) {
-    io.to(room.id).emit('sala:estado', estadoSalaPublico(room));
+    room.jugadores.forEach(j => {
+        if (!j.socketId || j.desconectado) return;
+        const sock = io.sockets.sockets.get(j.socketId);
+        if (sock) sock.emit('sala:estado', estadoSalaPublico(room, j));
+    });
 }
 
 function emitirMensajeSistema(room, texto) {
@@ -397,12 +406,19 @@ function equipoAutomatico(room) {
 
 function iniciarPartido(room, opciones = {}) {
     const esPractica = !!(opciones && opciones.practica);
+    const iniciadorId = opciones && opciones.iniciadorId ? String(opciones.iniciadorId) : null;
     if (room.partido && !(room.partido.practica && !esPractica)) {
         return { error: 'Ya hay un partido en curso.' };
     }
-    const enCancha = room.jugadores.filter(j => j.equipo === 'red' || j.equipo === 'blue');
+    let enCancha;
+    if (esPractica) {
+        const iniciador = iniciadorId ? room.jugadores.find(j => j.id === iniciadorId) : null;
+        enCancha = iniciador ? [iniciador] : room.jugadores.filter(j => j.equipo === 'red' || j.equipo === 'blue');
+    } else {
+        enCancha = room.jugadores.filter(j => j.equipo === 'red' || j.equipo === 'blue');
+    }
     if (!enCancha.length) {
-        return { error: 'Tiene que haber al menos un jugador en Rojo o Azul.' };
+        return { error: 'Tiene que haber al menos un jugador en cancha.' };
     }
     if (room.partido && room.partido.practica && !esPractica) {
         if (room.partido.intervalId) {
@@ -415,7 +431,11 @@ function iniciarPartido(room, opciones = {}) {
     const esHbs = !!(room.mapa && room.mapa.hbs);
     const modoPot = room.config.potenciadoresModo || (room.config.powerUps ? 'aleatorio' : 'desactivado');
     const activosPot = Array.isArray(room.config.potenciadoresActivos) ? room.config.potenciadoresActivos : POTENCIADORES_VALIDOS;
-    const kickoffTeam = enCancha.some(j => j.equipo === 'red') ? 'red' : 'blue';
+    const hayRed = enCancha.some(j => j.equipo === 'red');
+    const hayBlue = enCancha.some(j => j.equipo === 'blue');
+    const kickoffTeam = (hayRed && hayBlue)
+        ? (Math.random() < 0.5 ? 'red' : 'blue')
+        : (hayRed ? 'red' : 'blue');
     const fisica = FisicaHaxball.crearEstado({
         mapa: room.mapa,
         ladoIzquierdo: 'red',
@@ -437,6 +457,7 @@ function iniciarPartido(room, opciones = {}) {
         tick: 0,
         pausado: false,
         practica: esPractica,
+        practicaParticipantes: esPractica ? new Set(enCancha.map(j => j.id)) : null,
         fase: esPractica ? 'PRACTICA' : 'SAQUE',
         practicaResetTicks: 0,
         servingTeam: kickoffTeam,
@@ -463,13 +484,13 @@ function iniciarPartido(room, opciones = {}) {
         intervalId: null
     };
 
-    io.to(room.id).emit('partido:inicio', { mapa: room.mapa, practica: esPractica });
+    io.to(room.id).emit('partido:inicio', { mapa: room.mapa, practica: esPractica, iniciadorId });
     emitirEstadoSala(room);
     emitirListaSalas();
     emitirFotoPartido(room);
 
     room.partido.intervalId = setInterval(() => procesarTickPartido(room), MS_TICK);
-    return { ok: true };
+    return { ok: true, mapa: room.mapa, practica: esPractica, unidoAPractica: esPractica };
 }
 
 function detenerPartido(room, porFin = false, ganador = null) {
@@ -479,10 +500,12 @@ function detenerPartido(room, porFin = false, ganador = null) {
         clearInterval(partido.intervalId);
         partido.intervalId = null;
     }
+    const replaysActivos = room.config.replaysActivos !== false;
+    const resumenActivo = room.config.resumenActivo !== false;
     const marcador = { ...partido.marcador };
     const goles = partido.goles.slice();
-    const goalClips = Array.isArray(partido.goalClips) ? partido.goalClips.slice(0, 25) : [];
-    if (!partido.practica && partido.fase === 'GOL' && goles.length > 0) {
+    const goalClips = replaysActivos && Array.isArray(partido.goalClips) ? partido.goalClips.slice(0, 25) : [];
+    if (!partido.practica && replaysActivos && partido.fase === 'GOL' && goles.length > 0) {
         const ultimoIdx = goles.length - 1;
         if (ultimoIdx < 25 && !goalClips[ultimoIdx] && Array.isArray(partido.replayBuffer) && partido.replayBuffer.length >= 2) {
             const autorId = partido.golAutorId;
@@ -501,18 +524,26 @@ function detenerPartido(room, porFin = false, ganador = null) {
     }
     const golesConReplay = goles.map((g, idx) => ({
         ...g,
-        tieneReplay: !!goalClips[idx]
+        tieneReplay: replaysActivos && !!goalClips[idx]
     }));
-    const puntuacion = !partido.practica && partido.puntuacion
+    const puntuacion = !partido.practica && resumenActivo && partido.puntuacion
         ? partido.puntuacion.obtenerResumen(room.jugadores)
         : null;
     room.partido = null;
 
-    if (porFin && !partido.practica) {
+    if (!partido.practica && !resumenActivo) {
+        room.ultimoResultado = null;
+        room.ultimoResultadoClips = [];
+        if (porFin) {
+            io.to(room.id).emit('partido:fin', { ganador, marcador, puntuacion: null, goles: [], resumenActivo: false });
+        } else {
+            io.to(room.id).emit('partido:detenido', { puntuacion: null, resumenActivo: false });
+        }
+    } else if (porFin && !partido.practica) {
         room.ultimoResultadoSeq = (room.ultimoResultadoSeq || 0) + 1;
         room.ultimoResultado = { resultadoId: room.ultimoResultadoSeq, ganador, marcador, goles: golesConReplay, puntuacion };
         room.ultimoResultadoClips = goalClips;
-        io.to(room.id).emit('partido:fin', { ganador, marcador, puntuacion, goles: golesConReplay });
+        io.to(room.id).emit('partido:fin', { ganador, marcador, puntuacion, goles: golesConReplay, resumenActivo: true });
     } else {
         if (!partido.practica && (golesConReplay.length > 0 || (puntuacion && puntuacion.jugadores.some(j => j.puntos > 0)))) {
             room.ultimoResultadoSeq = (room.ultimoResultadoSeq || 0) + 1;
@@ -527,7 +558,7 @@ function detenerPartido(room, porFin = false, ganador = null) {
             };
             room.ultimoResultadoClips = goalClips;
         }
-        io.to(room.id).emit('partido:detenido', { puntuacion });
+        io.to(room.id).emit('partido:detenido', { puntuacion, resumenActivo: true });
     }
     emitirEstadoSala(room);
     emitirListaSalas();
@@ -680,7 +711,7 @@ function finalizarFaseGolYReplay(room, skipped = false) {
 function iniciarReplayGol(room) {
     const partido = room && room.partido;
     if (!partido) return;
-    if (partido.practica) {
+    if (partido.practica || room.config.replaysActivos === false) {
         finalizarFaseGolYReplay(room, false);
         return;
     }
@@ -940,27 +971,37 @@ function sincronizarJugadorEnPartido(room, jugador) {
     if (!partido) return;
     const f = partido.fisica;
     const indice = f.players.findIndex(p => p.id === jugador.id);
-    const debeJugar = jugador.equipo === 'red' || jugador.equipo === 'blue';
+    const esPractica = !!partido.practica;
+    const debeJugar = esPractica
+        ? !!(partido.practicaParticipantes && partido.practicaParticipantes.has(jugador.id))
+        : (jugador.equipo === 'red' || jugador.equipo === 'blue');
 
     if (!debeJugar) {
         if (indice !== -1) f.players.splice(indice, 1);
         FisicaHaxball.quitarPelotaPractica(f, jugador.id);
         partido.inputs.delete(jugador.id);
+        if (esPractica && (!partido.practicaParticipantes || partido.practicaParticipantes.size === 0 || f.players.length === 0)) {
+            detenerPartido(room, false);
+        }
         return;
     }
 
+    const eqFisica = jugador.equipo === 'blue' ? 'blue' : (jugador.equipo === 'red' ? 'red' : null);
+
     if (indice !== -1) {
-        f.players[indice].equipo = jugador.equipo;
+        f.players[indice].equipo = eqFisica;
         if (f.motor === 'hbs') {
-            f.players[indice].cGroup = jugador.equipo === 'blue' ? FisicaHbs.MASK.blue : FisicaHbs.MASK.red;
+            f.players[indice].cGroup = eqFisica === 'blue'
+                ? FisicaHbs.MASK.blue
+                : (eqFisica === 'red' ? FisicaHbs.MASK.red : (FisicaHbs.MASK.red | FisicaHbs.MASK.blue));
         }
     } else if (f.motor === 'hbs') {
         const pp = f.mapa.playerPhysics;
-        const cantEquipo = f.players.filter(p => p.equipo === jugador.equipo).length;
-        const pos = FisicaHbs.posicionJugadorHbs(f.mapa, jugador.equipo, cantEquipo);
+        const cantEquipo = f.players.filter(p => p.equipo === eqFisica).length;
+        const pos = FisicaHbs.posicionJugadorHbs(f.mapa, eqFisica, cantEquipo);
         f.players.push({
             id: jugador.id,
-            equipo: jugador.equipo,
+            equipo: eqFisica,
             x: pos.x,
             y: pos.y,
             vx: 0,
@@ -969,7 +1010,9 @@ function sincronizarJugadorEnPartido(room, jugador) {
             rBase: pp.radio,
             invMass: pp.invMass,
             bCoef: pp.bCoef,
-            cGroup: jugador.equipo === 'blue' ? FisicaHbs.MASK.blue : FisicaHbs.MASK.red,
+            cGroup: eqFisica === 'blue'
+                ? FisicaHbs.MASK.blue
+                : (eqFisica === 'red' ? FisicaHbs.MASK.red : (FisicaHbs.MASK.red | FisicaHbs.MASK.blue)),
             cMask: FisicaHbs.ALL_MASK,
             pateando: false,
             patadaUsada: false,
@@ -981,11 +1024,13 @@ function sincronizarJugadorEnPartido(room, jugador) {
         partido.inputs.set(jugador.id, { bits: 0, tickTecla: -1, ticksDesde: 0 });
     } else {
         const radio = FisicaHaxball.constantes.JUGADOR.radio * f.mapa.escala;
-        const cantEquipo = f.players.filter(p => p.equipo === jugador.equipo).length;
-        const pos = FisicaHaxball.posicionEnFormacion(f.mapa, jugador.equipo === f.ladoIzquierdo, cantEquipo);
+        const cantEquipo = f.players.filter(p => p.equipo === eqFisica).length;
+        const pos = eqFisica
+            ? FisicaHaxball.posicionEnFormacion(f.mapa, eqFisica === f.ladoIzquierdo, cantEquipo)
+            : FisicaHaxball.posicionEspectadorPractica(f.mapa, cantEquipo);
         f.players.push({
             id: jugador.id,
-            equipo: jugador.equipo,
+            equipo: eqFisica,
             x: pos.x,
             y: pos.y,
             vx: 0,
@@ -1004,6 +1049,47 @@ function sincronizarJugadorEnPartido(room, jugador) {
     }
 }
 
+function actualizarMapaEnPractica(room) {
+    const partido = room && room.partido;
+    if (!partido || !partido.practica) return;
+    const enCancha = partido.practicaParticipantes
+        ? room.jugadores.filter(j => partido.practicaParticipantes.has(j.id))
+        : room.jugadores.filter(j => j.equipo === 'red' || j.equipo === 'blue');
+    if (!enCancha.length) {
+        detenerPartido(room, false);
+        return;
+    }
+    const esHbs = !!(room.mapa && room.mapa.hbs);
+    const modoPot = room.config.potenciadoresModo || (room.config.powerUps ? 'aleatorio' : 'desactivado');
+    const activosPot = Array.isArray(room.config.potenciadoresActivos) ? room.config.potenciadoresActivos : POTENCIADORES_VALIDOS;
+    const hayRed = enCancha.some(j => j.equipo === 'red');
+    const hayBlue = enCancha.some(j => j.equipo === 'blue');
+    const kickoffTeam = (hayRed && hayBlue)
+        ? (Math.random() < 0.5 ? 'red' : 'blue')
+        : (hayRed ? 'red' : 'blue');
+
+    partido.fisica = FisicaHaxball.crearEstado({
+        mapa: room.mapa,
+        ladoIzquierdo: 'red',
+        kickoffTeam,
+        jugadores: enCancha.map(j => ({ id: j.id, equipo: j.equipo })),
+        powerUps: esHbs ? false : modoPot !== 'desactivado',
+        potenciadoresModo: esHbs ? 'desactivado' : modoPot,
+        potenciadoresActivos: activosPot,
+        combinarPoderes: esHbs ? false : !!room.config.combinarPoderes,
+        sinSaques: true
+    });
+    partido.practicaResetTicks = 0;
+    partido.servingTeam = kickoffTeam;
+    partido.fase = 'PRACTICA';
+    partido.inputs.clear();
+    enCancha.forEach(j => {
+        partido.inputs.set(j.id, { bits: 0, tickTecla: -1, ticksDesde: 0 });
+    });
+    io.to(room.id).emit('partido:mapa', { mapa: room.mapa });
+    emitirFotoPartido(room);
+}
+
 function removerJugadorDeSala(room, jugador, motivo = null) {
     const idx = room.jugadores.findIndex(j => j.id === jugador.id);
     if (idx === -1) return;
@@ -1020,6 +1106,9 @@ function removerJugadorDeSala(room, jugador, motivo = null) {
         if (fi !== -1) f.players.splice(fi, 1);
         FisicaHaxball.quitarPelotaPractica(f, jugador.id);
         room.partido.inputs.delete(jugador.id);
+        if (room.partido.practicaParticipantes) {
+            room.partido.practicaParticipantes.delete(jugador.id);
+        }
         if (f.players.length === 0) {
             detenerPartido(room, false);
         }
@@ -1122,6 +1211,8 @@ io.on('connection', (socket) => {
             potenciadoresActivos: [...POTENCIADORES_VALIDOS],
             combinarPoderes: false,
             equiposBloqueados: false,
+            replaysActivos: true,
+            resumenActivo: true,
             clubes: {
                 red: 'boca',
                 blue: 'river'
@@ -1142,6 +1233,7 @@ io.on('connection', (socket) => {
             ultimoResultado: null,
             ultimoResultadoClips: [],
             ultimoResultadoSeq: 0,
+            recomendaciones: [],
             vaciaDesde: null
         };
 
@@ -1158,7 +1250,7 @@ io.on('connection', (socket) => {
                 mapas: MAPAS_PREVIEW,
                 estadiosClubes: ESTADIOS_CLUBES_PREVIEW,
                 mapasCustom: room.mapasCustom,
-                sala: estadoSalaPublico(room),
+                sala: estadoSalaPublico(room, jugador),
                 reconectado: false
             });
         }
@@ -1195,7 +1287,7 @@ io.on('connection', (socket) => {
                         mapas: MAPAS_PREVIEW,
                         estadiosClubes: ESTADIOS_CLUBES_PREVIEW,
                         mapasCustom: room.mapasCustom || [],
-                        sala: estadoSalaPublico(room),
+                        sala: estadoSalaPublico(room, existente),
                         reconectado: true
                     });
                 }
@@ -1254,7 +1346,7 @@ io.on('connection', (socket) => {
                 mapas: MAPAS_PREVIEW,
                 estadiosClubes: ESTADIOS_CLUBES_PREVIEW,
                 mapasCustom: room.mapasCustom || [],
-                sala: estadoSalaPublico(room),
+                sala: estadoSalaPublico(room, jugador),
                 reconectado: false
             });
         }
@@ -1338,6 +1430,16 @@ io.on('connection', (socket) => {
         if (data.equiposBloqueados !== undefined) {
             room.config.equiposBloqueados = !!data.equiposBloqueados;
         }
+        if (data.replaysActivos !== undefined) {
+            room.config.replaysActivos = !!data.replaysActivos;
+        }
+        if (data.resumenActivo !== undefined) {
+            room.config.resumenActivo = !!data.resumenActivo;
+            if (!room.config.resumenActivo) {
+                room.ultimoResultado = null;
+                room.ultimoResultadoClips = [];
+            }
+        }
         if (data.privada !== undefined) {
             room.privada = !!data.privada;
         }
@@ -1353,14 +1455,25 @@ io.on('connection', (socket) => {
                 room.config.clubes.blue = data.clubes.blue;
             }
         }
-        if (!room.partido) {
+        const puedeCambiarMapa = !room.partido || !!room.partido.practica;
+        if (puedeCambiarMapa) {
+            const mapaAnteriorId = room.config.mapaId;
+            const modoAnterior = room.config.modo;
+            const tamanoAnterior = room.config.tamano;
+            const modoPotAnterior = room.config.potenciadoresModo;
+            const combinarAnterior = !!room.config.combinarPoderes;
+            const activosAnterior = JSON.stringify(room.config.potenciadoresActivos || []);
+
             const mapaValido = data.mapaId && (
                 ESTADIOS_CLUBES.some(m => m.id === data.mapaId) ||
                 MAPAS_BASE.some(m => m.id === data.mapaId) ||
                 CATALOGO_HBS.some(m => m.id === data.mapaId) ||
                 (room.mapasCustom && room.mapasCustom.some(m => m.id === data.mapaId))
             );
-            if (mapaValido) room.config.mapaId = data.mapaId;
+            if (mapaValido) {
+                room.config.mapaId = data.mapaId;
+                room.recomendaciones = (room.recomendaciones || []).filter(r => r.mapaId !== data.mapaId);
+            }
             if (data.modo && MODOS_VALIDOS.some(m => m.id === data.modo)) room.config.modo = data.modo;
             if (data.tamano && TAMANOS_VALIDOS.some(t => t.id === data.tamano)) room.config.tamano = data.tamano;
             if (TIEMPOS_VALIDOS.includes(Number(data.tiempoMin))) room.config.tiempoMin = Number(data.tiempoMin);
@@ -1377,17 +1490,66 @@ io.on('connection', (socket) => {
             }
             if (data.combinarPoderes !== undefined) room.config.combinarPoderes = !!data.combinarPoderes;
             room.mapa = construirMapa(room.config.mapaId, room.config.modo, room.config.tamano, room);
+
+            const cambioFisica = room.config.mapaId !== mapaAnteriorId
+                || room.config.modo !== modoAnterior
+                || room.config.tamano !== tamanoAnterior
+                || room.config.potenciadoresModo !== modoPotAnterior
+                || !!room.config.combinarPoderes !== combinarAnterior
+                || JSON.stringify(room.config.potenciadoresActivos || []) !== activosAnterior;
+            if (room.partido && room.partido.practica && cambioFisica) {
+                actualizarMapaEnPractica(room);
+            }
         }
         emitirEstadoSala(room);
         emitirListaSalas();
         if (typeof cb === 'function') cb({ ok: true });
     });
 
+    socket.on('sala:recomendarMapa', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const ahora = Date.now();
+        if (ahora - (jugador.ultimaRecomendacionAt || 0) < 2000) {
+            return typeof cb === 'function' && cb({ error: 'Esperá un momento antes de recomendar otro estadio.' });
+        }
+        const mapaId = String(data && data.mapaId || '').trim();
+        const candidato = ESTADIOS_CLUBES.find(m => m.id === mapaId)
+            || MAPAS_BASE.find(m => m.id === mapaId)
+            || CATALOGO_HBS.find(m => m.id === mapaId)
+            || (room.mapasCustom && room.mapasCustom.find(m => m.id === mapaId));
+        if (!candidato) {
+            return typeof cb === 'function' && cb({ error: 'Ese estadio no existe.' });
+        }
+        jugador.ultimaRecomendacionAt = ahora;
+        const rec = {
+            id: crypto.randomBytes(4).toString('hex'),
+            deId: jugador.id,
+            deNombre: jugador.nombre,
+            mapaId: candidato.id,
+            mapaNombre: candidato.name,
+            at: ahora
+        };
+        if (!Array.isArray(room.recomendaciones)) room.recomendaciones = [];
+        room.recomendaciones = room.recomendaciones.filter(r => !(r.deId === jugador.id && r.mapaId === candidato.id));
+        room.recomendaciones.push(rec);
+        while (room.recomendaciones.length > 15) room.recomendaciones.shift();
+
+        io.to(room.id).emit('sala:recomendacionMapa', {
+            recomendacion: rec,
+            recomendaciones: room.recomendaciones
+        });
+        emitirMensajeSistema(room, `${jugador.nombre} recomendó el estadio "${candidato.name}".`);
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true, recomendacion: rec, recomendaciones: room.recomendaciones });
+    });
+
     socket.on('sala:importarHbs', (data = {}, cb) => {
         const ctx = obtenerContexto();
         if (!ctx || !ctx.jugador.admin) return typeof cb === 'function' && cb({ error: 'Solo el admin puede importar mapas.' });
         const { room, jugador } = ctx;
-        if (room.partido) return typeof cb === 'function' && cb({ error: 'Detené el partido para importar un mapa.' });
+        if (room.partido && !room.partido.practica) return typeof cb === 'function' && cb({ error: 'Detené el partido para importar un mapa.' });
 
         let rawHbs;
         try {
@@ -1418,7 +1580,11 @@ io.on('connection', (socket) => {
         room.mapasCustom.push(nuevoMapa);
         room.config.mapaId = nuevoMapa.id;
         room.mapa = nuevoMapa;
+        room.recomendaciones = (room.recomendaciones || []).filter(r => r.mapaId !== nuevoMapa.id);
 
+        if (room.partido && room.partido.practica) {
+            actualizarMapaEnPractica(room);
+        }
         io.to(room.id).emit('sala:mapasCustom', room.mapasCustom);
         emitirMensajeSistema(room, `${jugador.nombre} importó el mapa "${nuevoMapa.name}".`);
         emitirEstadoSala(room);
@@ -1474,9 +1640,52 @@ io.on('connection', (socket) => {
 
     socket.on('partido:iniciar', (data = {}, cb) => {
         const ctx = obtenerContexto();
-        if (!ctx || !ctx.jugador.admin) return typeof cb === 'function' && cb({ error: 'Solo el admin puede iniciar el partido.' });
-        const res = iniciarPartido(ctx.room, { practica: !!(data && data.practica) });
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const esPractica = !!(data && data.practica);
+
+        if (!esPractica) {
+            if (!jugador.admin) return typeof cb === 'function' && cb({ error: 'Solo el admin puede iniciar el partido.' });
+            const res = iniciarPartido(room, { practica: false });
+            if (typeof cb === 'function') cb(res);
+            return;
+        }
+
+        if (room.partido && room.partido.practica) {
+            if (!room.partido.practicaParticipantes) room.partido.practicaParticipantes = new Set();
+            room.partido.practicaParticipantes.add(jugador.id);
+            sincronizarJugadorEnPartido(room, jugador);
+            emitirEstadoSala(room);
+            emitirFotoPartido(room);
+            if (typeof cb === 'function') cb({ ok: true, mapa: room.mapa, practica: true, unidoAPractica: true });
+            return;
+        }
+
+        if (room.partido) {
+            return typeof cb === 'function' && cb({ error: 'Ya hay un partido en curso.' });
+        }
+
+        const res = iniciarPartido(room, { practica: true, iniciadorId: jugador.id });
         if (typeof cb === 'function') cb(res);
+    });
+
+    socket.on('practica:salir', (_data, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        if (!room.partido || !room.partido.practica) {
+            if (typeof cb === 'function') cb({ ok: true });
+            return;
+        }
+        if (room.partido.practicaParticipantes) {
+            room.partido.practicaParticipantes.delete(jugador.id);
+        }
+        sincronizarJugadorEnPartido(room, jugador);
+        if (room.partido) {
+            emitirEstadoSala(room);
+            emitirFotoPartido(room);
+        }
+        if (typeof cb === 'function') cb({ ok: true });
     });
 
     socket.on('partido:detener', (_data, cb) => {
@@ -1503,8 +1712,9 @@ io.on('connection', (socket) => {
             return typeof cb === 'function' && cb({ error: 'La pelota propia solo está disponible en modo práctica.' });
         }
         const { room, jugador } = ctx;
-        if (jugador.equipo !== 'red' && jugador.equipo !== 'blue') {
-            return typeof cb === 'function' && cb({ error: 'Entrá a la cancha para invocar tu pelota.' });
+        const participa = !!(room.partido.practicaParticipantes && room.partido.practicaParticipantes.has(jugador.id));
+        if (!participa) {
+            return typeof cb === 'function' && cb({ error: 'Entrá a práctica para invocar tu pelota.' });
         }
         const resultado = FisicaHaxball.invocarPelotaPractica(room.partido.fisica, jugador.id);
         if (!resultado) {

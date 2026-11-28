@@ -512,6 +512,16 @@
     }
 
     function posicionJugadorHbs(mapa, equipo, orden) {
+        if (equipo !== 'red' && equipo !== 'blue') {
+            const ox = mapa.width / 2;
+            const oy = mapa.height / 2;
+            const dir = orden % 2 === 0 ? -1 : 1;
+            const paso = Math.floor(orden / 2) + 1;
+            return {
+                x: ox,
+                y: Math.max(30, Math.min(mapa.height - 30, oy + dir * paso * 48))
+            };
+        }
         const spawns = equipo === 'blue' ? mapa.blueSpawnPoints : mapa.redSpawnPoints;
         if (spawns && spawns.length) {
             const p = spawns[orden % spawns.length];
@@ -531,8 +541,11 @@
     function crearEstado({ mapa, ladoIzquierdo = 'red', kickoffTeam = 'red', jugadores = [], sinSaques = false } = {}) {
         const players = jugadores.map((j, idx) => {
             const id = j.id == null ? `j${idx + 1}` : String(j.id);
-            const equipo = j.equipo === 'blue' ? 'blue' : 'red';
-            const sameTeam = jugadores.slice(0, idx).filter(item => (item.equipo === 'blue' ? 'blue' : 'red') === equipo).length;
+            const equipo = j.equipo === 'blue' ? 'blue' : (j.equipo === 'red' ? 'red' : null);
+            const sameTeam = jugadores.slice(0, idx).filter(item => {
+                const eqItem = item.equipo === 'blue' ? 'blue' : (item.equipo === 'red' ? 'red' : null);
+                return eqItem === equipo;
+            }).length;
             const pos = posicionJugadorHbs(mapa, equipo, sameTeam);
             const r = mapa.playerPhysics.radio;
             return {
@@ -546,7 +559,7 @@
                 rBase: r,
                 invMass: mapa.playerPhysics.invMass,
                 bCoef: mapa.playerPhysics.bCoef,
-                cGroup: equipo === 'blue' ? MASK.blue : MASK.red,
+                cGroup: equipo === 'blue' ? MASK.blue : (equipo === 'red' ? MASK.red : (MASK.red | MASK.blue)),
                 cMask: ALL_MASK,
                 pateando: false,
                 patadaUsada: false,
@@ -1090,7 +1103,7 @@
         const r = eb ? eb.r : (bp.radius || estado.ball.r);
 
         const spd = Math.hypot(jugador.vx || 0, jugador.vy || 0);
-        const dirDef = jugador.equipo === estado.ladoIzquierdo ? 1 : -1;
+        const dirDef = jugador.equipo === estado.ladoIzquierdo ? 1 : (jugador.equipo === 'blue' ? -1 : 1);
         const nx = spd > 0.08 ? jugador.vx / spd : dirDef;
         const ny = spd > 0.08 ? jugador.vy / spd : 0;
         const dist = jugador.r + r + 2;

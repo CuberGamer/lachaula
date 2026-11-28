@@ -86,3 +86,23 @@ test('actualizarCamaraReplay acerca el zoom en camara lenta al punto de contacto
     assert.ok(cam.zoom < 1.1, `Al salir de camara lenta debe volver cerca de zoom base (1), obtenido ${cam.zoom}`);
 });
 
+test('resolverColoresEquipos asigna claro y oscuro si dos clubes tienen el mismo color', () => {
+    const iguales = Clubes.resolverColoresEquipos('independiente', 'bayern');
+    assert.equal(iguales.mismoColor, true);
+    assert.notEqual(iguales.red, iguales.blue);
+    assert.ok(
+        Clubes.luminanciaRelativa(iguales.red) > Clubes.luminanciaRelativa(iguales.blue),
+        'Un equipo debe quedar mas claro y el otro mas oscuro'
+    );
+
+    const blancos = Clubes.resolverColoresEquipos('river', 'realmadrid');
+    assert.equal(blancos.mismoColor, true);
+    assert.ok(Clubes.luminanciaRelativa(blancos.red) > Clubes.luminanciaRelativa(blancos.blue));
+
+    const distintos = Clubes.resolverColoresEquipos('boca', 'river');
+    assert.equal(distintos.mismoColor, false);
+    assert.equal(distintos.red, Clubes.obtenerClub('boca').primario);
+    assert.equal(distintos.blue, Clubes.obtenerClub('river').primario);
+});
+
+

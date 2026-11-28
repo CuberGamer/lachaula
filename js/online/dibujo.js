@@ -877,6 +877,23 @@
             context.restore();
         }
 
+        function luminanciaHex(hex) {
+            const limpio = String(hex || '').trim().replace('#', '');
+            let r = 255;
+            let g = 255;
+            let b = 255;
+            if (/^[0-9a-f]{3}$/i.test(limpio)) {
+                r = parseInt(limpio[0] + limpio[0], 16);
+                g = parseInt(limpio[1] + limpio[1], 16);
+                b = parseInt(limpio[2] + limpio[2], 16);
+            } else if (/^[0-9a-f]{6}$/i.test(limpio)) {
+                r = parseInt(limpio.slice(0, 2), 16);
+                g = parseInt(limpio.slice(2, 4), 16);
+                b = parseInt(limpio.slice(4, 6), 16);
+            }
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        }
+
         // Online: nombre debajo del jugador (como en HaxBall) y halo en el tuyo.
         function dibujarNombre(player, escala) {
             if (player.esVos) {
@@ -890,9 +907,20 @@
             context.textAlign = 'center';
             context.textBaseline = 'middle';
             context.lineWidth = 3 * escala;
-            context.strokeStyle = 'rgba(0, 0, 0, .75)';
+            let fill = player.esVos ? '#ffe600' : '#fff';
+            let stroke = 'rgba(0, 0, 0, .75)';
+            if (player.practica) {
+                if (player.esEspectador || (player.equipo !== 'red' && player.equipo !== 'blue')) {
+                    fill = 'rgba(248, 250, 252, 0.35)';
+                    stroke = 'rgba(0, 0, 0, 0.28)';
+                } else {
+                    fill = player.colorNombre || (player.equipo === 'blue' ? COLOR_AZUL : COLOR_ROJO);
+                    stroke = luminanciaHex(fill) < 0.22 ? 'rgba(248, 250, 252, .9)' : 'rgba(0, 0, 0, .82)';
+                }
+            }
+            context.strokeStyle = stroke;
             context.strokeText(player.nombre || '', player.x, player.y + player.r + 12 * escala);
-            context.fillStyle = player.esVos ? '#ffe600' : '#fff';
+            context.fillStyle = fill;
             context.fillText(player.nombre || '', player.x, player.y + player.r + 12 * escala);
         }
 
@@ -904,7 +932,7 @@
             const alpha = Math.max(0, Math.min(entrada, salida));
             const escala = 0.72 + Math.sin(Math.min(progreso, .5) / .5 * Math.PI / 2) * .28;
             const gol = snapshot.ultimoGol;
-            const equipo = gol.equipo === 'red' ? 'ROJO' : 'AZUL';
+            const equipo = (gol.equipoNombre || (gol.equipo === 'red' ? 'LOCAL' : 'VISITANTE')).toUpperCase();
             const jugador = gol.jugadorId ? ` · ${gol.jugadorId.toUpperCase()}${gol.enContra ? ' (EN CONTRA)' : ''}` : '';
 
             // Las fuentes crecen con el ancho del canvas: las separaciones también
@@ -923,7 +951,7 @@
             context.lineWidth = Math.max(6, canvas.width * .01);
             context.strokeStyle = '#020617';
             context.strokeText('¡GOL!', 0, -18 * tamanoTexto);
-            context.fillStyle = gol.equipo === 'red' ? COLOR_ROJO : COLOR_AZUL;
+            context.fillStyle = gol.color || (gol.equipo === 'red' ? COLOR_ROJO : COLOR_AZUL);
             context.fillText('¡GOL!', 0, -18 * tamanoTexto);
             context.font = `${Math.max(12, canvas.width * .018)}px "Press Start 2P", Arial`;
             context.fillStyle = '#fff';

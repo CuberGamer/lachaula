@@ -132,3 +132,49 @@ test('el color de pelota de practica evita el color de la pelota original inclus
     assert.ok(Number.isFinite(r1.pelota.x) && Number.isFinite(r1.pelota.y));
     assert.ok(Number.isFinite(j1.x) && Number.isFinite(j1.y));
 });
+
+test('espectadores (equipo null) juegan en practica conservando equipo null e invocan pelota propia', () => {
+    const estadoStd = FisicaHaxball.crearEstado({
+        mapa: MAPA_STANDARD,
+        jugadores: [
+            { id: 'r1', equipo: 'red' },
+            { id: 'spec1', equipo: null }
+        ],
+        sinSaques: true
+    });
+    const specStd = estadoStd.players.find(p => p.id === 'spec1');
+    assert.ok(specStd);
+    assert.equal(specStd.equipo, null);
+    assert.ok(Number.isFinite(specStd.x) && Number.isFinite(specStd.y));
+
+    const xAntes = specStd.x;
+    for (let t = 0; t < 10; t += 1) {
+        FisicaHaxball.avanzar(estadoStd, 1000 / 60, { spec1: { right: true } });
+    }
+    assert.ok(specStd.x > xAntes, 'el espectador debe poder moverse en practica');
+
+    const resBallStd = FisicaHaxball.invocarPelotaPractica(estadoStd, 'spec1');
+    assert.equal(resBallStd.creado, true);
+    assert.equal(resBallStd.pelota.ownerId, 'spec1');
+    assert.ok(Math.hypot(resBallStd.pelota.x - specStd.x, resBallStd.pelota.y - specStd.y) <= specStd.r + resBallStd.pelota.r + 4);
+
+    const mapaHbs = FisicaHbs.normalizarHbs({
+        name: 'HBS Spec Practica',
+        width: 420,
+        height: 200,
+        vertexes: [{ x: -300, y: -150 }, { x: 300, y: 150 }],
+        segments: [{ v0: 0, v1: 1, cMask: ['none'] }]
+    });
+    const estadoHbs = FisicaHaxball.crearEstado({
+        mapa: mapaHbs,
+        jugadores: [{ id: 'spec2', equipo: null }],
+        sinSaques: true
+    });
+    const specHbs = estadoHbs.players.find(p => p.id === 'spec2');
+    assert.ok(specHbs);
+    assert.equal(specHbs.equipo, null);
+    const resBallHbs = FisicaHaxball.invocarPelotaPractica(estadoHbs, 'spec2');
+    assert.equal(resBallHbs.creado, true);
+    assert.ok(Number.isFinite(resBallHbs.pelota.x) && Number.isFinite(resBallHbs.pelota.y));
+});
+

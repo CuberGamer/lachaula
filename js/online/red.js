@@ -349,7 +349,7 @@
                 poderes[tipo] = 1e9;
                 niveles[tipo] = (niveles[tipo] || 0) + 1;
             });
-            const eq = equipo === 'blue' ? 'blue' : 'red';
+            const eq = equipo === 'blue' ? 'blue' : (equipo === 'red' ? 'red' : null);
             const pp = mundo && mundo.mapa && mundo.mapa.hbs ? mundo.mapa.playerPhysics : null;
             const Hbs = typeof global.FisicaHbs !== 'undefined' ? global.FisicaHbs : null;
             return {
@@ -362,7 +362,7 @@
                 rBase: r,
                 invMass: pp && Number.isFinite(pp.invMass) ? pp.invMass : Fisica.constantes.JUGADOR.invMass,
                 bCoef: pp && Number.isFinite(pp.bCoef) ? pp.bCoef : 0.5,
-                cGroup: Hbs ? (eq === 'blue' ? Hbs.MASK.blue : Hbs.MASK.red) : 0,
+                cGroup: Hbs ? (eq === 'blue' ? Hbs.MASK.blue : (eq === 'red' ? Hbs.MASK.red : (Hbs.MASK.red | Hbs.MASK.blue))) : 0,
                 cMask: Hbs ? Hbs.ALL_MASK : 0,
                 pateando: !!pateando,
                 patadaUsada: !!patadaUsada,

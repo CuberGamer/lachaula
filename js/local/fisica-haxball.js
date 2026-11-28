@@ -138,8 +138,25 @@
         };
     }
 
+    function posicionEspectadorPractica(mapa, orden) {
+        const escala = mapa.escala || 1;
+        const separacionY = 52 * escala;
+        const dir = orden % 2 === 0 ? -1 : 1;
+        const paso = Math.floor(orden / 2) + 1;
+        const minY = mapa.field.top + 24 * escala;
+        const maxY = mapa.field.bottom - 24 * escala;
+        return {
+            x: mapa.width / 2,
+            y: Math.max(minY, Math.min(maxY, mapa.height / 2 + dir * paso * separacionY))
+        };
+    }
+
     function posicionInicial(mapa, ladoIzquierdo, jugadores, indice) {
         const jugador = jugadores[indice];
+        if (jugador.equipo !== 'red' && jugador.equipo !== 'blue') {
+            const specs = jugadores.slice(0, indice).filter(item => item.equipo !== 'red' && item.equipo !== 'blue').length;
+            return posicionEspectadorPractica(mapa, specs);
+        }
         const equipo = jugador.equipo === 'blue' ? 'blue' : 'red';
         const companeros = jugadores.slice(0, indice).filter(item => (item.equipo === 'blue' ? 'blue' : 'red') === equipo).length;
         return posicionEnFormacion(mapa, equipo === ladoIzquierdo, companeros);
@@ -189,7 +206,7 @@
         const centroX = map.width / 2;
         const players = jugadores.map((jugador, indice) => {
             const id = jugador.id == null ? `j${indice + 1}` : String(jugador.id);
-            const equipo = jugador.equipo === 'blue' ? 'blue' : 'red';
+            const equipo = jugador.equipo === 'blue' ? 'blue' : (jugador.equipo === 'red' ? 'red' : null);
             // Un radio propio (rBase o r) también se toma como medida del mapa de referencia.
             const radioReferencia = Number.isFinite(jugador.rBase) ? jugador.rBase : (Number.isFinite(jugador.r) ? jugador.r : JUGADOR.radio);
             const rBase = radioReferencia * map.escala;
@@ -1010,7 +1027,7 @@
         const r = eb ? eb.r : estado.ball.r;
 
         const spd = Math.hypot(jugador.vx || 0, jugador.vy || 0);
-        const dirDef = jugador.equipo === estado.ladoIzquierdo ? 1 : -1;
+        const dirDef = jugador.equipo === estado.ladoIzquierdo ? 1 : (jugador.equipo === 'blue' ? -1 : 1);
         const nx = spd > 0.08 ? jugador.vx / spd : dirDef;
         const ny = spd > 0.08 ? jugador.vy / spd : 0;
         const dist = jugador.r + r + 2 * escala;
@@ -1063,6 +1080,7 @@
         codigoPoderes,
         nivelPoder,
         posicionEnFormacion,
+        posicionEspectadorPractica,
         invocarPelotaPractica,
         quitarPelotaPractica,
         COLORES_PELOTA_PRACTICA,

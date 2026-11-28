@@ -20,7 +20,7 @@ test('filtrarGolesConReplay conserva el indice original y filtra goles sin clip'
     assert.equal(filtrados[1].extra, true);
 });
 
-test('formatearEtiquetaGol muestra numero de gol, autor, minuto, en contra y golazo', () => {
+test('formatearEtiquetaGol muestra numero de gol simple, autor, minuto, en contra y golazo', () => {
     const et1 = Repeticion.formatearEtiquetaGol({
         equipo: 'red',
         autor: 'Facu',
@@ -29,9 +29,10 @@ test('formatearEtiquetaGol muestra numero de gol, autor, minuto, en contra y gol
         enContra: false,
         golazo: true
     }, 0, 3);
-    assert.equal(et1.titulo, 'Gol 1/3');
-    assert.equal(et1.detalle, 'Gol de Facu ★');
+    assert.equal(et1.titulo, '1');
+    assert.equal(et1.detalle, 'Facu ★');
     assert.equal(et1.minuto, "3'");
+    assert.equal(et1.transmision, 'Facu 1');
 
     const et2 = Repeticion.formatearEtiquetaGol({
         equipo: 'blue',
@@ -41,17 +42,19 @@ test('formatearEtiquetaGol muestra numero de gol, autor, minuto, en contra y gol
         enContra: true,
         golazo: false
     }, 2, 3);
-    assert.equal(et2.titulo, 'Gol 3/3');
-    assert.equal(et2.detalle, 'Gol de Nico (En contra)');
+    assert.equal(et2.titulo, '3');
+    assert.equal(et2.detalle, 'Nico (EC)');
     assert.equal(et2.minuto, "5'+");
+    assert.equal(et2.transmision, 'Nico (EC) 3');
 
     const et3 = Repeticion.formatearEtiquetaGol({
         equipo: 'blue',
         autor: null,
         minuto: 2
-    }, 0, 1);
-    assert.equal(et3.titulo, 'Gol 1/1');
-    assert.equal(et3.detalle, 'Gol Equipo Azul');
+    }, 0, 1, { red: 'Boca Juniors', blue: 'River Plate' });
+    assert.equal(et3.titulo, '1');
+    assert.equal(et3.detalle, 'River Plate');
+    assert.equal(et3.transmision, 'River Plate 1');
 });
 
 test('navegarIndiceGol avanza entre goles respetando limites', () => {

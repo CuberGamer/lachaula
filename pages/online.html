@@ -123,7 +123,7 @@
                 <div class="broadcast-main">
                     <div class="broadcast-bar">
                         <div class="broadcast-team broadcast-team--red">
-                            <img id="hudEscudoRojo" class="broadcast-crest" alt="Escudo equipo rojo">
+                            <img id="hudEscudoRojo" class="broadcast-crest" alt="Escudo local">
                             <span id="hudNombreRojo" class="broadcast-name">BOCA JUNIORS</span>
                             <strong id="golesRojo" class="broadcast-score">0</strong>
                         </div>
@@ -134,7 +134,7 @@
                         <div class="broadcast-team broadcast-team--blue">
                             <strong id="golesAzul" class="broadcast-score">0</strong>
                             <span id="hudNombreAzul" class="broadcast-name">RIVER PLATE</span>
-                            <img id="hudEscudoAzul" class="broadcast-crest" alt="Escudo equipo azul">
+                            <img id="hudEscudoAzul" class="broadcast-crest" alt="Escudo visitante">
                         </div>
                     </div>
                     <div class="broadcast-scorers" id="hudGolesResumen" hidden>
@@ -147,8 +147,8 @@
                     <div class="hud-match-group" id="hudMatchGroup">
                         <button id="hudBtnPausa" class="hud-action-btn" type="button" title="Pausar o reanudar partido (P)" disabled>Pausa</button>
                         <button id="hudBtnDetener" class="hud-action-btn hud-action-btn--danger" type="button" title="Detener partido" disabled>Detener</button>
+                        <button id="botonPanel" class="hud-action-btn hud-action-btn--menu" type="button" title="Mostrar u ocultar el menú de sala (Esc)">Menú</button>
                     </div>
-                    <button id="botonPanel" class="local-button" type="button" title="Mostrar u ocultar el menú de sala o pausa (Esc)">Sala (Esc)</button>
                 </div>
             </section>
 
@@ -167,9 +167,6 @@
                             <span class="replay-label">REPLAY</span>
                             <span id="replayAutor" class="replay-autor"></span>
                         </div>
-                        <div id="replaySlowBadge" class="replay-slow-badge" hidden>
-                            <span>CÁMARA LENTA 0.25x</span>
-                        </div>
                     </div>
                     <div class="replay-bottom-bar">
                         <button id="btnSkipReplay" class="replay-skip-btn" type="button" data-testid="btn-skip-replay">
@@ -186,15 +183,20 @@
                             <h2 id="tituloSala">Sala</h2>
                             <nav class="online-bottom-dock fifa-top-nav" role="tablist" aria-label="Secciones de la sala">
                                 <button id="navTabEstadios" class="dock-tab" type="button" role="tab" data-tab="estadios" aria-selected="false" aria-label="Estadios y canchas" title="Estadios y canchas">Estadios</button>
-                                <button id="navTabSala" class="dock-tab dock-tab--activo" type="button" role="tab" data-tab="sala" aria-selected="true" aria-label="Sala, equipos y play" title="Sala y equipos">Plantilla</button>
+                                <button id="navTabSala" class="dock-tab dock-tab--activo" type="button" role="tab" data-tab="sala" aria-selected="true" aria-label="Juego, equipos y play" title="Juego y equipos">Juego</button>
                                 <button id="navTabConfig" class="dock-tab" type="button" role="tab" data-tab="config" aria-selected="false" aria-label="Configuraciones" title="Configuraciones">Ajustes</button>
                             </nav>
-                            <p class="online-panel__code">
-                                <span>Código</span>
-                                <strong id="codigoActual">-----</strong>
-                                <button id="copiarLink" class="online-mini" type="button">Copiar link</button>
-                                <span id="candado" hidden>🔒</span>
-                            </p>
+                            <div class="online-panel__code">
+                                <span class="online-panel__clave-label">Contraseña</span>
+                                <strong id="claveActual" class="online-panel__clave-valor" data-testid="clave-actual">Sin contraseña</strong>
+                                <button id="btnToggleClave" class="online-mini online-panel__iconbtn" type="button" aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña" data-testid="btn-toggle-clave" hidden></button>
+                                <button id="copiarLink" class="online-mini online-panel__iconbtn" type="button" aria-label="Copiar link" title="Copiar link" data-testid="copiar-link">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
                     </header>
 
@@ -223,6 +225,7 @@
                                 </div>
                                 <div class="estadios-ruleta-acciones">
                                     <button id="btnImportarHbs" class="ssf-button online-importar-btn" type="button" title="Importar estadio .hbs de HaxBall">Importar mapa</button>
+                                    <button id="btnRecomendarMapa" class="ssf-button online-importar-btn online-recomendar-btn" type="button" data-testid="btn-recomendar-mapa" hidden>Recomendar estadio</button>
                                     <button id="btnVolverClubes" class="online-mini" type="button" hidden>Volver a clubes</button>
                                 </div>
                             </div>
@@ -245,34 +248,25 @@
                     <section id="tabSala" class="online-tabpane online-tabpane--sala" role="tabpanel" aria-label="Sala y equipos">
                         <div class="online-equipos online-equipos--lobby">
                             <section class="online-equipo online-equipo--red" data-equipo="red">
-                                <h3>ROJO <span data-cuenta></span></h3>
+                                <h3 id="tituloEquipoRojo"><span class="online-equipo__nombre">BOCA JUNIORS</span> <span data-cuenta></span></h3>
                                 <ul data-lista></ul>
                                 <button class="online-unirme" data-unirme="red" type="button">Unirme</button>
                             </section>
                             <section class="online-equipo online-equipo--spec" data-equipo="">
-                                <h3>ESPECTADORES <span data-cuenta></span></h3>
-                                <ul data-lista></ul>
-                                <button class="online-unirme" data-unirme="" type="button">Unirme</button>
-                                <section id="specReplayBox" class="spec-replay" data-testid="spec-replay" aria-label="Repeticiones de goles del partido" hidden>
+                                <section id="specReplayBox" class="spec-replay" data-testid="spec-replay" aria-label="Repeticiones de goles" hidden>
                                     <header class="spec-replay__head">
-                                        <div class="spec-replay__titlewrap">
-                                            <span class="spec-replay__dot" aria-hidden="true"></span>
-                                            <span id="specReplayResumen" class="spec-replay__resumen">Goles (0)</span>
-                                            <span id="specReplaySlow" class="spec-replay__slow" hidden>0.25x</span>
-                                        </div>
-                                        <div class="spec-replay__head-actions">
-                                            <button id="specReplayAmpliar" class="spec-replay__iconbtn" type="button" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
-                                            <button id="specReplayToggle" class="spec-replay__toggle" type="button" aria-expanded="true" aria-controls="specReplayBody" data-testid="spec-replay-toggle">Replegar ▾</button>
-                                        </div>
+                                        <button id="specReplayToggle" class="spec-replay__barbtn" type="button" aria-expanded="true" aria-controls="specReplayBody" data-testid="spec-replay-toggle" title="Ver lista de espectadores">
+                                            <span id="specReplayToggleText" class="spec-replay__bartext">▴ Espectadores</span>
+                                        </button>
                                     </header>
                                     <div id="specReplayBody" class="spec-replay__body">
-                                        <div class="spec-replay__meta">
-                                            <span id="specReplayBadge" class="spec-replay__badge">Gol 1/1</span>
-                                            <span id="specReplayAutor" class="spec-replay__autor">—</span>
-                                            <span id="specReplayMinuto" class="spec-replay__minuto"></span>
-                                        </div>
                                         <div class="spec-replay__stage">
                                             <canvas id="specReplayCanvas" data-testid="spec-replay-canvas"></canvas>
+                                            <div id="specReplayOverlayInfo" class="spec-replay__overlay" data-testid="spec-replay-overlay">
+                                                <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
+                                                <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
+                                            </div>
+                                            <button id="specReplayAmpliar" class="spec-replay__iconbtn spec-replay__stage-expand" type="button" data-testid="spec-replay-expand" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
                                         </div>
                                         <div class="spec-replay__controls">
                                             <button id="specReplayPrev" class="spec-replay__nav" type="button" aria-label="Gol anterior" data-testid="spec-replay-prev">◀ Anterior</button>
@@ -281,17 +275,20 @@
                                         </div>
                                     </div>
                                 </section>
+                                <h3>ESPECTADORES <span data-cuenta></span></h3>
+                                <ul data-lista></ul>
+                                <button class="online-unirme" data-unirme="" type="button">Unirme</button>
                             </section>
                             <section class="online-equipo online-equipo--blue" data-equipo="blue">
-                                <h3>AZUL <span data-cuenta></span></h3>
+                                <h3 id="tituloEquipoAzul"><span class="online-equipo__nombre">RIVER PLATE</span> <span data-cuenta></span></h3>
                                 <ul data-lista></ul>
                                 <button class="online-unirme" data-unirme="blue" type="button">Unirme</button>
                             </section>
                         </div>
 
                         <div class="lobby-bottom-grid">
-                            <article class="lobby-score-card lobby-score-card--red" aria-label="Puntuación equipo rojo">
-                                <h3>Puntuación equipo rojo</h3>
+                            <article id="cardPuntuacionRojo" class="lobby-score-card lobby-score-card--red" aria-label="Puntuación Boca Juniors">
+                                <h3 id="tituloPuntuacionRojo">Puntuación Boca Juniors</h3>
                                 <div id="puntuacionRojo" class="lobby-score-list">
                                     <p class="lobby-score-empty">Sin partido anterior todavía.</p>
                                 </div>
@@ -303,28 +300,27 @@
                                     <button id="btnPractica" class="ssf-button lobby-practice-btn" type="button" title="Entrar a practicar libremente en el estadio elegido">PRÁCTICA</button>
                                 </div>
                                 <div class="lobby-matchup-bar">
-                                    <button id="btnEscudoRojo" class="club-shield-btn" type="button" aria-label="Elegir club equipo rojo" title="Elegir club equipo rojo">
-                                        <img id="imgEscudoRojo" alt="Escudo equipo rojo">
-                                        <span id="siglaEscudoRojo" class="club-shield-sigla">BOC</span>
-                                    </button>
-                                    <div class="lobby-matchup-score">
-                                        <span id="lobbyGolesRojo">0</span>
-                                        <span class="lobby-matchup-sep">-</span>
-                                        <span id="lobbyGolesAzul">0</span>
+                                    <div class="lobby-matchup-main">
+                                        <button id="btnEscudoRojo" class="club-shield-btn" type="button" aria-label="Elegir club Boca Juniors" title="Elegir club">
+                                            <img id="imgEscudoRojo" alt="Escudo local">
+                                            <span id="siglaEscudoRojo" class="club-shield-sigla">BOC</span>
+                                        </button>
+                                        <div class="lobby-matchup-score">
+                                            <span id="lobbyGolesRojo">0</span>
+                                            <span class="lobby-matchup-sep">-</span>
+                                            <span id="lobbyGolesAzul">0</span>
+                                        </div>
+                                        <button id="btnEscudoAzul" class="club-shield-btn" type="button" aria-label="Elegir club River Plate" title="Elegir club">
+                                            <img id="imgEscudoAzul" alt="Escudo visitante">
+                                            <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
+                                        </button>
                                     </div>
-                                    <button id="btnEscudoAzul" class="club-shield-btn" type="button" aria-label="Elegir club equipo azul" title="Elegir club equipo azul">
-                                        <img id="imgEscudoAzul" alt="Escudo equipo azul">
-                                        <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
-                                    </button>
-                                </div>
-                                <div id="lobbyGoles" class="lobby-goals" data-testid="lobby-goles" hidden>
-                                    <span class="lobby-goals__titulo">Goles del partido</span>
-                                    <div id="lobbyGolesLista" class="lobby-goals__lista"></div>
+                                    <div id="lobbyGolesLista" class="lobby-matchup-goles" data-testid="lobby-goles" hidden></div>
                                 </div>
                             </div>
 
-                            <article class="lobby-score-card lobby-score-card--blue" aria-label="Puntuación equipo azul">
-                                <h3>Puntuación equipo azul</h3>
+                            <article id="cardPuntuacionAzul" class="lobby-score-card lobby-score-card--blue" aria-label="Puntuación River Plate">
+                                <h3 id="tituloPuntuacionAzul">Puntuación River Plate</h3>
                                 <div id="puntuacionAzul" class="lobby-score-list">
                                     <p class="lobby-score-empty">Sin partido anterior todavía.</p>
                                 </div>
@@ -402,6 +398,8 @@
                                     <div class="config-toggles-row">
                                         <label class="online-check" title="Agarrar un poder nuevo se suma a los que ya tenés"><input id="cfgCombinar" type="checkbox"> Combinar poderes</label>
                                         <label class="online-check"><input id="cfgBloqueo" type="checkbox"> Solo el admin arma equipos</label>
+                                        <label class="online-check" title="Mostrar repeticiones automáticas después de cada gol"><input id="cfgReplays" type="checkbox" checked> Replays de goles</label>
+                                        <label class="online-check" title="Mostrar tabla de puntos, MVP y goles al terminar el partido"><input id="cfgResumen" type="checkbox" checked> Resumen del partido</label>
                                     </div>
                                 </div>
                             </article>
@@ -456,6 +454,27 @@
 
         <aside class="online-chat panel-card ssf-card">
             <h2 class="ssf-subtitle">Chat</h2>
+            <div id="chatRecomendacion" class="chat-recomendacion" data-testid="chat-recomendacion" role="status" aria-live="polite" hidden>
+                <div class="chat-recomendacion__top">
+                    <span class="chat-recomendacion__badge">Estadio recomendado</span>
+                    <div class="chat-recomendacion__top-actions">
+                        <div id="chatRecNav" class="chat-recomendacion__nav" hidden>
+                            <button id="chatRecPrev" class="chat-recomendacion__navbtn" type="button" aria-label="Recomendación anterior" title="Anterior" data-testid="chat-rec-prev">◀</button>
+                            <span id="chatRecCount" class="chat-recomendacion__count">1/1</span>
+                            <button id="chatRecNext" class="chat-recomendacion__navbtn" type="button" aria-label="Siguiente recomendación" title="Siguiente" data-testid="chat-rec-next">▶</button>
+                        </div>
+                        <button id="chatRecCerrar" class="chat-recomendacion__close" type="button" aria-label="Cerrar notificación" title="Cerrar">✕</button>
+                    </div>
+                </div>
+                <img id="chatRecImg" class="chat-recomendacion__img" alt="">
+                <div class="chat-recomendacion__footer">
+                    <div class="chat-recomendacion__meta">
+                        <strong id="chatRecMapa" class="chat-recomendacion__mapa">—</strong>
+                        <span id="chatRecAutor" class="chat-recomendacion__autor"></span>
+                    </div>
+                    <button id="chatRecUsar" class="ssf-button online-mini chat-recomendacion__btn" type="button" data-testid="chat-rec-usar" hidden>Usar estadio</button>
+                </div>
+            </div>
             <div id="chatMensajes" class="online-chat__mensajes" aria-live="polite"></div>
             <form id="formChat" class="online-chat__form">
                 <input id="chatTexto" type="text" maxlength="140" placeholder="Enter para escribir…" autocomplete="off">
