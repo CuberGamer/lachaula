@@ -91,6 +91,13 @@
         avisoAjuste: null,
         enGameover: false,
         replay: null,
+        p2p: {
+            enSala: false,
+            soyHost: false,
+            hostId: null,
+            pingMs: null,
+            modo: 'server'
+        },
         specReplay: {
             abierto: false,
             replegado: false,
@@ -102,14 +109,14 @@
             enCamaraLenta: false,
             camara: null,
             clips: new Map(),
-            cargandoIndice: null,
+            cargandoIndices: new Set(),
             idleClave: ''
         }
     };
     estado.zoomNivel = leerNumeroGuardado(CLAVE_ZOOM, 0, 0, 7);
     estado.extrapolacion = leerNumeroGuardado(CLAVE_EXTRAPOLACION, 0, 0, MAX_EXTRAPOLACION);
 
-    // Fotos del servidor ordenadas por tick y predicción de tu jugador (ver red.js).
+    // Fotos del host/servidor ordenadas por tick y predicción de tu jugador (ver red.js).
     const linea = RedOnline.crearLinea();
     const prediccion = RedOnline.crearPrediccion(FisicaHaxball);
 
@@ -168,7 +175,20 @@
         mostrarAviso(estado.salaId ? $('avisoSala') : $('avisoSalas'), texto);
     }
 
+    const EVENTOS_HOST = new Set([
+        'partido:iniciar',
+        'practica:salir',
+        'partido:detener',
+        'partido:pausa',
+        'practica:pelota',
+        'partido:skipReplay',
+        'sala:verGolReplay'
+    ]);
+
     function pedir(evento, datos = {}) {
+        if (EVENTOS_HOST.has(evento) && p2p && estado.salaId && estado.sala && estado.sala.hostId) {
+            return p2p.llamarHost(evento, datos);
+        }
         return new Promise(resolve => socket.emit(evento, datos, respuesta => resolve(respuesta || {})));
     }
 
@@ -337,6 +357,10 @@
         return !!(yo && yo.admin);
     }
 
+    function soyHost() {
+        return !!(estado.sala && estado.tuId && estado.sala.hostId === estado.tuId);
+    }
+
     function estoyParticipandoEnPractica(sala = estado.sala) {
         if (!sala || !sala.partido || !sala.partido.practica) return false;
         if (Array.isArray(sala.partido.practicaParticipantes)) {
@@ -444,6 +468,22 @@
         etiqueta.className = `online-conexion ${clase || ''}`;
     }
 
+    function refrescarIndicadorConexion() {
+        if (!socket.connected) {
+            actualizarConexion('● Sin conexión, reintentando…', 'online-conexion--mal');
+            return;
+        }
+        if (estado.salaId && estado.p2p && estado.p2p.enSala) {
+            if (estado.p2p.soyHost) {
+                actualizarConexion('● Host · 0 ms', 'online-conexion--ok');
+                return;
+            }
+            const ms = Number.isFinite(estado.p2p.pingMs) ? `${estado.p2p.pingMs} ms` : '…';
+            const prefijo = estado.p2p.modo === 'p2p' ? 'P2P' : 'Relay';
+            actualizarConexion(`● ${prefijo} · ${ms}`, 'online-conexion--ok');
+        }
+    }
+
     socket.on('connect', async () => {
         actualizarConexion('● Conectado', 'online-conexion--ok');
         if (estado.salaId && estado.token) {
@@ -475,9 +515,15 @@
 
     setInterval(() => {
         if (!socket.connected) return;
+        if (estado.salaId && estado.p2p && estado.p2p.enSala) {
+            refrescarIndicadorConexion();
+            return;
+        }
         const inicio = performance.now();
         socket.emit('ping', {}, () => {
-            actualizarConexion(`● ${Math.round(performance.now() - inicio)} ms`, 'online-conexion--ok');
+            if (!estado.salaId) {
+                actualizarConexion(`● ${Math.round(performance.now() - inicio)} ms`, 'online-conexion--ok');
+            }
         });
     }, 2000);
 
@@ -674,6 +720,7 @@
         if (!respuesta.reconectado) {
             $('chatMensajes').textContent = '';
             limpiarNotificaciones();
+            if (motorPartido) motorPartido.reiniciarTodo();
         }
         cambiarTab('sala');
         actualizarSala(respuesta.sala);
@@ -684,6 +731,9 @@
     }
 
     function volverALista(motivo) {
+        detenerTickerHost();
+        if (motorPartido) motorPartido.reiniciarTodo();
+        if (p2p) p2p.limpiarTodo();
         if (estado.salaId) sessionStorage.removeItem(claveToken(estado.salaId));
         estado.salaId = null;
         estado.tuId = null;
@@ -706,6 +756,7 @@
         $('vistaSalas').hidden = false;
         document.body.classList.remove('online--en-sala');
         actualizarEstadoBody();
+        refrescarIndicadorConexion();
         if (motivo) mostrarAviso($('avisoSalas'), motivo, 6000);
         pedirSalas();
     }
@@ -773,6 +824,37 @@
     function actualizarSala(sala) {
         const mapaAnterior = estado.sala && estado.sala.mapa.id;
         estado.sala = sala;
+
+        if (p2p && estado.tuId) {
+            p2p.sincronizarSala(sala, estado.tuId);
+        }
+
+        if (motorPartido) {
+            if (soyHost()) {
+                if (sala.config && sala.config.resumenActivo === false) {
+                    motorPartido.limpiarResultado();
+                }
+                if (motorPartido.estaActivo()) {
+                    motorPartido.sincronizarConSala(sala);
+                    if (motorPartido.estaActivo()) {
+                        sala.partido = motorPartido.obtenerEstadoPartidoPublico();
+                    } else {
+                        sala.partido = null;
+                        detenerTickerHost();
+                    }
+                } else {
+                    detenerTickerHost();
+                    const ultimoLocal = motorPartido.obtenerUltimoResultado();
+                    if (ultimoLocal && !sala.ultimoResultado && (!sala.config || sala.config.resumenActivo !== false)) {
+                        sala.ultimoResultado = ultimoLocal;
+                    }
+                }
+            } else if (motorPartido.estaActivo()) {
+                detenerTickerHost();
+                motorPartido.reiniciarTodo();
+            }
+        }
+
         if (mapaAnterior && mapaAnterior !== sala.config.mapaId) {
             estado.mapaPreviewLocalId = null;
         }
@@ -832,6 +914,7 @@
                 const nombre = crearElemento('span', 'online-jugador__nombre');
                 nombre.textContent = `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}${jugador.id === estado.tuId ? ' (vos)' : ''}`;
                 item.appendChild(nombre);
+                if (jugador.id === sala.hostId) item.appendChild(crearElemento('span', 'online-jugador__host', 'HOST'));
                 if (jugador.admin) item.appendChild(crearElemento('span', 'online-jugador__admin', '★'));
                 if (jugador.escribiendo) item.appendChild(crearElemento('span', 'online-jugador__escribiendo', '💬'));
                 if (jugador.desconectado) item.appendChild(crearElemento('span', 'online-jugador__estado', 'reconectando…'));
@@ -1161,8 +1244,11 @@
         const juegoWrap = document.querySelector('.online-juego');
         if (juegoWrap && window.ClubesLaChaula.rgbaDeHex) {
             const rgba = window.ClubesLaChaula.rgbaDeHex;
+            const colorTitulo = window.ClubesLaChaula.colorTituloClub || (c => c);
             juegoWrap.style.setProperty('--team-red-color', colores.red);
             juegoWrap.style.setProperty('--team-blue-color', colores.blue);
+            juegoWrap.style.setProperty('--team-red-title-color', colorTitulo(colores.red));
+            juegoWrap.style.setProperty('--team-blue-title-color', colorTitulo(colores.blue));
             juegoWrap.style.setProperty('--team-red-bg', rgba(colores.red, 0.34));
             juegoWrap.style.setProperty('--team-red-bg-end', rgba(colores.red, 0.1));
             juegoWrap.style.setProperty('--team-blue-bg', rgba(colores.blue, 0.34));
@@ -1953,7 +2039,7 @@
         sr.enCamaraLenta = false;
         sr.camara = null;
         sr.clips.clear();
-        sr.cargandoIndice = null;
+        sr.cargandoIndices.clear();
         sr.idleClave = '';
         if (dibujanteSpecReplay) dibujanteSpecReplay.reiniciarEfectos();
         const box = $('specReplayBox');
@@ -1982,12 +2068,12 @@
     async function cargarClipSpecReplay(posicion) {
         const sr = estado.specReplay;
         const gol = sr.goles[posicion];
-        if (!gol || sr.clips.has(gol.indiceOriginal)) return;
+        if (!gol || sr.clips.has(gol.indiceOriginal) || sr.cargandoIndices.has(gol.indiceOriginal)) return;
         const claveEsperada = sr.resultadoClave;
-        sr.cargandoIndice = gol.indiceOriginal;
-        const resp = await accion('sala:verGolReplay', { indice: gol.indiceOriginal });
+        sr.cargandoIndices.add(gol.indiceOriginal);
+        const resp = await pedir('sala:verGolReplay', { indice: gol.indiceOriginal });
+        sr.cargandoIndices.delete(gol.indiceOriginal);
         if (sr.resultadoClave !== claveEsperada) return;
-        if (sr.cargandoIndice === gol.indiceOriginal) sr.cargandoIndice = null;
         if (resp && resp.ok && resp.clip) {
             sr.clips.set(gol.indiceOriginal, resp.clip);
             if (sr.goles[sr.indice] && sr.goles[sr.indice].indiceOriginal === gol.indiceOriginal) {
@@ -2132,7 +2218,7 @@
             sr.enCamaraLenta = false;
             sr.camara = null;
             sr.clips.clear();
-            sr.cargandoIndice = null;
+            sr.cargandoIndices.clear();
             sr.idleClave = '';
             if (dibujanteSpecReplay) dibujanteSpecReplay.reiniciarEfectos();
         } else {
@@ -2143,7 +2229,7 @@
         ajustarCanvasSpecReplay(sala.mapa);
         actualizarUiSpecReplay();
         if (!sr.replegado) {
-            cargarClipSpecReplay(sr.indice);
+            sr.goles.forEach((_, idx) => cargarClipSpecReplay(idx));
         }
     }
 
@@ -2163,7 +2249,7 @@
                 sr.idleClave = clave;
                 dibujanteSpecReplay.dibujar(DibujoOnline.estadoVacio(mapa), 0, null, null);
             }
-            if (gol && sr.cargandoIndice !== gol.indiceOriginal) {
+            if (gol) {
                 cargarClipSpecReplay(sr.indice);
             }
             return;
@@ -2173,9 +2259,21 @@
         if (!sr.pausado) {
             sr.elapsedMs += delta;
             if (sr.elapsedMs >= clip.duracionMs) {
+                const siguienteIdx = window.RepeticionOnline.siguienteIndiceAutoReplay
+                    ? window.RepeticionOnline.siguienteIndiceAutoReplay(sr.indice, sr.goles.length)
+                    : ((sr.indice + 1) % sr.goles.length);
+                const cambioGol = siguienteIdx !== sr.indice;
+                sr.indice = siguienteIdx;
                 sr.elapsedMs = 0;
+                sr.enCamaraLenta = false;
                 sr.camara = null;
                 dibujanteSpecReplay.reiniciarEfectos();
+                if (cambioGol) {
+                    sr.idleClave = '';
+                    actualizarUiSpecReplay();
+                    cargarClipSpecReplay(sr.indice);
+                    return;
+                }
             }
         }
         sr.elapsedMs = Math.min(clip.duracionMs, Math.max(0, sr.elapsedMs));
@@ -2620,27 +2718,207 @@
         }, 2500);
     }
 
+    /* ========================= */
+    /* MOTOR HOST Y RED P2P      */
+    /* ========================= */
+
+    let tickerHost = null;
+
+    function iniciarTickerHost() {
+        if (tickerHost || !window.P2POnline || !motorPartido || !motorPartido.estaActivo()) return;
+        tickerHost = window.P2POnline.crearTicker60Hz(() => {
+            if (!estado.sala || !soyHost() || !motorPartido || !motorPartido.estaActivo()) {
+                detenerTickerHost();
+                return;
+            }
+            motorPartido.procesarTick({ sala: estado.sala });
+        });
+    }
+
+    function detenerTickerHost() {
+        if (!tickerHost) return;
+        tickerHost.detener();
+        tickerHost = null;
+    }
+
+    function emitirPartidoATodos(canal, tipo, payload, manejadorLocal) {
+        if (typeof manejadorLocal === 'function') {
+            manejadorLocal(payload);
+        }
+        if (p2p && soyHost()) {
+            p2p.emitirATodos(canal, tipo, payload);
+        }
+    }
+
+    function sincronizarEstadoPartidoConServidor(ultimoResultado = undefined, notificarLista = false) {
+        if (!estado.sala || !soyHost() || !motorPartido) return;
+        const partidoPublico = motorPartido.obtenerEstadoPartidoPublico();
+        estado.sala.partido = partidoPublico;
+        if (ultimoResultado !== undefined) {
+            estado.sala.ultimoResultado = (!estado.sala.config || estado.sala.config.resumenActivo !== false)
+                ? ultimoResultado
+                : null;
+        }
+        if (notificarLista || ultimoResultado !== undefined) {
+            dibujarControlesAdmin(estado.sala);
+            dibujarMatchupClubes(estado.sala);
+            dibujarUltimoResultado(estado.sala);
+            actualizarEstadoBody();
+        }
+        socket.emit('host:sincronizarPartido', {
+            partido: partidoPublico,
+            ...(ultimoResultado !== undefined ? { ultimoResultado: estado.sala.ultimoResultado } : {})
+        });
+    }
+
+    const motorPartido = window.MotorPartidoOnline
+        ? window.MotorPartidoOnline.crearMotorPartido({
+            onEmitEvento: ev => emitirPartidoATodos('ctrl', 'partido:evento', ev, manejarPartidoEvento),
+            onEmitNotificacion: n => emitirPartidoATodos('ctrl', 'partido:notificacion', n, mostrarNotificacionJugada),
+            onEmitMapa: payload => emitirPartidoATodos('ctrl', 'partido:mapa', payload, manejarPartidoMapa),
+            onEmitInicio: payload => {
+                emitirPartidoATodos('ctrl', 'partido:inicio', payload, manejarPartidoInicio);
+            },
+            onEmitFoto: foto => emitirPartidoATodos('game', 'partido:estado', foto, manejarPartidoEstado),
+            onEmitRepeticion: payload => {
+                sincronizarEstadoPartidoConServidor();
+                emitirPartidoATodos('ctrl', 'partido:repeticion', payload, manejarPartidoRepeticion);
+            },
+            onEmitRepeticionVotos: votos => emitirPartidoATodos('ctrl', 'partido:replayVotos', votos, manejarPartidoReplayVotos),
+            onEmitRepeticionFin: info => emitirPartidoATodos('ctrl', 'partido:repeticionFin', info, manejarPartidoRepeticionFin),
+            onPartidoFin: ev => {
+                detenerTickerHost();
+                const ur = motorPartido.obtenerUltimoResultado();
+                sincronizarEstadoPartidoConServidor(ur, true);
+                emitirPartidoATodos('ctrl', 'partido:fin', ev, manejarPartidoFin);
+            },
+            onPartidoDetenido: ev => {
+                detenerTickerHost();
+                const ur = motorPartido.obtenerUltimoResultado();
+                sincronizarEstadoPartidoConServidor(ur, true);
+                emitirPartidoATodos('ctrl', 'partido:detenido', ev, manejarPartidoDetenido);
+            },
+            onEmitEstadoSala: () => {
+                sincronizarEstadoPartidoConServidor();
+            }
+        })
+        : null;
+
+    function manejarRpcHost({ fromId, evento, datos = {} }) {
+        if (!estado.sala || !soyHost() || !motorPartido) {
+            return { error: 'Esta sala no tiene host activo.' };
+        }
+        const jugador = estado.sala.jugadores.find(j => j.id === fromId);
+        if (!jugador) return { error: 'Jugador no encontrado en la sala.' };
+
+        if (evento === 'partido:iniciar') {
+            const esPractica = !!(datos && datos.practica);
+            if (!esPractica) {
+                if (!jugador.admin) return { error: 'Solo el admin puede iniciar el partido.' };
+                const res = motorPartido.iniciarPartido({ sala: estado.sala, practica: false, iniciadorId: jugador.id });
+                if (res && res.ok) iniciarTickerHost();
+                return res;
+            }
+            const res = motorPartido.unirAPractica({ sala: estado.sala, jugador });
+            if (res && res.ok) iniciarTickerHost();
+            return res;
+        }
+        if (evento === 'practica:salir') {
+            return motorPartido.salirDePractica({ sala: estado.sala, jugador });
+        }
+        if (evento === 'partido:detener') {
+            if (!jugador.admin) return { error: 'Solo el admin puede detener el partido.' };
+            motorPartido.detenerPartido({ sala: estado.sala, porFin: false });
+            return { ok: true };
+        }
+        if (evento === 'partido:pausa') {
+            if (!jugador.admin) return { error: 'Solo el admin puede pausar.' };
+            return motorPartido.alternarPausa({ sala: estado.sala });
+        }
+        if (evento === 'practica:pelota') {
+            return motorPartido.invocarPelotaPractica({ sala: estado.sala, jugadorId: jugador.id });
+        }
+        if (evento === 'partido:skipReplay') {
+            return motorPartido.votarSkipReplay({ sala: estado.sala, jugadorId: jugador.id });
+        }
+        if (evento === 'sala:verGolReplay') {
+            return motorPartido.obtenerClipGol(datos && datos.indice);
+        }
+        return { error: 'Acción desconocida.' };
+    }
+
+    const p2p = window.P2POnline
+        ? window.P2POnline.crearGestorP2P({
+            socket,
+            onRpc: manejarRpcHost,
+            onPeerConectado: peerId => {
+                if (!estado.sala || !soyHost() || !motorPartido || !motorPartido.estaActivo()) return;
+                p2p.enviarAPeer(peerId, 'ctrl', 'partido:inicio', {
+                    mapa: estado.sala.mapa,
+                    practica: motorPartido.esPractica(),
+                    iniciadorId: null,
+                    reconexion: true
+                });
+                const foto = motorPartido.obtenerFotoActual();
+                if (foto) {
+                    p2p.enviarAPeer(peerId, 'game', 'partido:estado', foto);
+                }
+                const rep = motorPartido.obtenerPayloadReplayActual(estado.sala);
+                if (rep) {
+                    p2p.enviarAPeer(peerId, 'ctrl', 'partido:repeticion', rep);
+                }
+            },
+            onMensaje: ({ fromId, tipo, data }) => {
+                if (tipo === 'entrada') {
+                    if (soyHost() && motorPartido) {
+                        motorPartido.recibirEntrada({
+                            jugadorId: fromId,
+                            bits: data && data.b,
+                            tickTecla: data && data.k
+                        });
+                    }
+                    return;
+                }
+                if (!estado.sala || fromId !== estado.sala.hostId || soyHost()) return;
+                if (tipo === 'partido:estado') manejarPartidoEstado(data);
+                else if (tipo === 'partido:inicio') manejarPartidoInicio(data);
+                else if (tipo === 'partido:mapa') manejarPartidoMapa(data);
+                else if (tipo === 'partido:repeticion') manejarPartidoRepeticion(data);
+                else if (tipo === 'partido:replayVotos') manejarPartidoReplayVotos(data);
+                else if (tipo === 'partido:repeticionFin') manejarPartidoRepeticionFin();
+                else if (tipo === 'partido:detenido') manejarPartidoDetenido();
+                else if (tipo === 'partido:evento') manejarPartidoEvento(data);
+                else if (tipo === 'partido:fin') manejarPartidoFin(data);
+                else if (tipo === 'partido:notificacion') mostrarNotificacionJugada(data);
+            },
+            onEstadoConexion: info => {
+                estado.p2p = info;
+                refrescarIndicadorConexion();
+            }
+        })
+        : null;
+
     socket.on('partido:notificacion', mostrarNotificacionJugada);
 
     /* ========================= */
     /* PARTIDO                   */
     /* ========================= */
 
-    socket.on('partido:inicio', ({ mapa, practica, iniciadorId }) => {
+    function manejarPartidoInicio({ mapa, practica, iniciadorId, reconexion }) {
         estado.enGameover = false;
         limpiarReplay();
-        if (estado.sala) estado.sala.mapa = mapa;
-        ajustarCanvas(mapa);
+        if (estado.sala && mapa) estado.sala.mapa = mapa;
+        if (mapa) ajustarCanvas(mapa);
         dibujante.reiniciarEfectos();
         reiniciarRed();
         limpiarNotificaciones();
-        if (!practica || iniciadorId === estado.tuId) {
+        if (!reconexion && (!practica || iniciadorId === estado.tuId)) {
             sonar('silbato');
             mostrarPanel(false);
         }
-    });
+    }
 
-    socket.on('partido:mapa', ({ mapa }) => {
+    function manejarPartidoMapa({ mapa }) {
         if (!mapa || !estado.salaId) return;
         if (estado.sala) estado.sala.mapa = mapa;
         ajustarCanvas(mapa);
@@ -2648,7 +2926,7 @@
         reiniciarRed();
         estado.camara = null;
         estado.ultimoCanchaIdleClave = '';
-    });
+    }
 
     function reiniciarRed() {
         linea.reiniciar();
@@ -2728,7 +3006,7 @@
         actualizarUiVotosReplay();
     }
 
-    socket.on('partido:repeticion', data => {
+    function manejarPartidoRepeticion(data) {
         if (!window.RepeticionOnline || !data || !data.clip || !Array.isArray(data.clip.frames) || !data.clip.frames.length) {
             return;
         }
@@ -2781,33 +3059,34 @@
         if (overlay) overlay.hidden = false;
         actualizarUiVotosReplay();
         actualizarEstadoBody();
-    });
+    }
 
-    socket.on('partido:replayVotos', data => {
+    function manejarPartidoReplayVotos(data) {
         if (!estado.replay || !data) return;
         estado.replay.votos = Number(data.votos) || 0;
         estado.replay.requeridos = Number(data.requeridos) || 1;
         estado.replay.total = Number(data.total) || 1;
         estado.replay.votantes = Array.isArray(data.votantes) ? data.votantes : [];
         actualizarUiVotosReplay();
-    });
+    }
 
-    socket.on('partido:repeticionFin', () => {
+    function manejarPartidoRepeticionFin() {
         limpiarReplay();
         reiniciarRed();
         dibujante.reiniciarEfectos();
-    });
+    }
 
-    socket.on('partido:estado', foto => {
+    function manejarPartidoEstado(foto) {
+        if (!foto) return;
         linea.agregar(foto);
-        if (estado.replay && foto && foto.f === 'REPETICION' && Number.isFinite(foto.rt)) {
+        if (estado.replay && foto.f === 'REPETICION' && Number.isFinite(foto.rt)) {
             estado.replay.serverRt = foto.rt;
             estado.replay.serverRtAt = performance.now();
             prediccion.reiniciar();
             return;
         }
-        // Si jugás, la cancha entera se adelanta al presente desde lo que dice el
-        // servidor (ver red.js). Los espectadores miran la foto interpolada.
+        // Si jugás, la cancha entera se adelanta al presente desde lo que manda el
+        // host (ver red.js). Los espectadores miran la foto interpolada.
         const sala = estado.sala;
         const yo = sala && sala.jugadores.find(jugador => jugador.id === estado.tuId);
         const enMiPractica = estoyParticipandoEnPractica(sala);
@@ -2817,15 +3096,15 @@
         } else {
             prediccion.reiniciar();
         }
-    });
+    }
 
-    socket.on('partido:detenido', () => {
+    function manejarPartidoDetenido() {
         estado.enGameover = false;
         limpiarReplay();
         reiniciarRed();
         cambiarTab('sala');
         mostrarPanel(true);
-    });
+    }
 
     // Mismos efectos 8-bit que el arcade (js/arcade/sonidos.js de develop).
     function sonar(nombre) {
@@ -2841,7 +3120,8 @@
         estado.cartelTimeout = setTimeout(() => { cartel.hidden = true; }, duracionMs);
     }
 
-    socket.on('partido:evento', evento => {
+    function manejarPartidoEvento(evento) {
+        if (!evento) return;
         const enPractica = !!(estado.sala && estado.sala.partido && estado.sala.partido.practica);
         // El gol se festeja dentro de la cancha (mismo dibujo que el arcade), nunca en práctica.
         if (evento.tipo === 'patada') sonar('patada');
@@ -2850,9 +3130,10 @@
         if (evento.tipo === 'tiempoExtra' && !enPractica) {
             mostrarCartel('¡TIEMPO EXTRA!', null, 2000);
         }
-    });
+    }
 
-    socket.on('partido:fin', evento => {
+    function manejarPartidoFin(evento) {
+        if (!evento) return;
         estado.enGameover = true;
         limpiarReplay();
         actualizarEstadoBody();
@@ -2868,7 +3149,17 @@
             cambiarTab('sala');
             mostrarPanel(true);
         }, 1500);
-    });
+    }
+
+    socket.on('partido:inicio', manejarPartidoInicio);
+    socket.on('partido:mapa', manejarPartidoMapa);
+    socket.on('partido:repeticion', manejarPartidoRepeticion);
+    socket.on('partido:replayVotos', manejarPartidoReplayVotos);
+    socket.on('partido:repeticionFin', manejarPartidoRepeticionFin);
+    socket.on('partido:estado', manejarPartidoEstado);
+    socket.on('partido:detenido', manejarPartidoDetenido);
+    socket.on('partido:evento', manejarPartidoEvento);
+    socket.on('partido:fin', manejarPartidoFin);
 
     function textoFase(foto) {
         if (foto.p) return 'PAUSA';
@@ -3395,7 +3686,19 @@
 
     // Manda las teclas con el tick del navegador en que empiezan a valer (para la predicción).
     function mandarTeclas() {
-        socket.emit('entrada', { b: estado.bits, k: prediccion.proximoTick() });
+        if (!estado.salaId || !estado.sala) return;
+        const tickTecla = prediccion.proximoTick();
+        if (soyHost() && motorPartido) {
+            motorPartido.recibirEntrada({
+                jugadorId: estado.tuId,
+                bits: estado.bits,
+                tickTecla
+            });
+            return;
+        }
+        if (p2p) {
+            p2p.emitirAHost('game', 'entrada', { b: estado.bits, k: tickTecla });
+        }
     }
 
     function soltarTeclas() {

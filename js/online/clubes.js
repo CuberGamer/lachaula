@@ -821,6 +821,16 @@
         };
     }
 
+    function colorTituloClub(colorBase) {
+        const hex = String(colorBase || '#f8fafc').trim();
+        const lum = luminanciaRelativa(hex);
+        if (lum >= 0.22) return hex;
+        const { r, g, b } = parseHexRgb(hex);
+        const { s } = rgbAHsl(r, g, b);
+        if (s < 0.12) return '#e2e8f0';
+        return ajustarLuminosidad(hex, 0.64);
+    }
+
     const ClubesLaChaula = {
         CLUBES: CLUBES_CON_ESCUDO,
         ESTADIOS_CLUBES,
@@ -831,6 +841,7 @@
         obtenerTamanoJugadores,
         crearEscudoSvgDataUrl,
         resolverColoresEquipos,
+        colorTituloClub,
         luminanciaRelativa,
         rgbaDeHex
     };

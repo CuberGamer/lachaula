@@ -79,3 +79,11 @@ test('navegarIndiceGol avanza entre goles respetando limites', () => {
         puedeSiguiente: false
     });
 });
+
+test('siguienteIndiceAutoReplay avanza en orden cronologico y vuelve al primero al terminar', () => {
+    assert.equal(Repeticion.siguienteIndiceAutoReplay(0, 1), 0);
+    assert.equal(Repeticion.siguienteIndiceAutoReplay(0, 3), 1);
+    assert.equal(Repeticion.siguienteIndiceAutoReplay(1, 3), 2);
+    assert.equal(Repeticion.siguienteIndiceAutoReplay(2, 3), 0);
+});
+

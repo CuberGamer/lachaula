@@ -105,4 +105,14 @@ test('resolverColoresEquipos asigna claro y oscuro si dos clubes tienen el mismo
     assert.equal(distintos.blue, Clubes.obtenerClub('river').primario);
 });
 
+test('colorTituloClub usa el color del club con contraste legible sobre fondo oscuro', () => {
+    const rojoBoca = Clubes.colorTituloClub(Clubes.obtenerClub('boca').primario);
+    const claroRiver = Clubes.colorTituloClub(Clubes.obtenerClub('river').primario);
+    const amarilloPsg = Clubes.colorTituloClub('#facc15');
+    assert.ok(Clubes.luminanciaRelativa(rojoBoca) >= 0.25, 'Color oscuro de club debe aclararse manteniendo su tono');
+    assert.notEqual(rojoBoca, '#fda4af');
+    assert.notEqual(rojoBoca, '#7dd3fc');
+    assert.equal(claroRiver, Clubes.obtenerClub('river').primario);
+    assert.equal(amarilloPsg, '#facc15');
+});
 

@@ -1147,6 +1147,19 @@ body.online--en-sala .online-conexion {
     color: #f472b6;
 }
 
+.online-jugador__host {
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: #34d399;
+    border: 1px solid rgba(52, 211, 153, .38);
+    background: rgba(16, 185, 129, .12);
+    padding: 1px 6px;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
 .online-jugador__estado {
     color: #fda4af;
     font-size: .72rem;
@@ -1222,8 +1235,8 @@ body.online--en-sala .online-conexion {
     text-align: left;
 }
 
-.lobby-score-card--red h3 { color: #fda4af; }
-.lobby-score-card--blue h3 { color: #7dd3fc; }
+.lobby-score-card--red h3 { color: var(--team-red-title-color, var(--team-red-color, #f8fafc)); }
+.lobby-score-card--blue h3 { color: var(--team-blue-title-color, var(--team-blue-color, #f8fafc)); }
 
 .lobby-score-list {
     display: flex;

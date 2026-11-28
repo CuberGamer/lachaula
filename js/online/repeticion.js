@@ -405,6 +405,13 @@
         };
     }
 
+    function siguienteIndiceAutoReplay(indiceActual = 0, total = 0) {
+        const cant = Math.max(0, Number(total) || 0);
+        if (cant <= 1) return 0;
+        const actual = clamp(Math.floor(Number(indiceActual) || 0), 0, cant - 1);
+        return (actual + 1) % cant;
+    }
+
     const RepeticionOnline = {
         MS_TICK,
         MAX_BUFFER_TICKS,
@@ -424,7 +431,8 @@
         evaluarVotosSkip,
         filtrarGolesConReplay,
         formatearEtiquetaGol,
-        navegarIndiceGol
+        navegarIndiceGol,
+        siguienteIndiceAutoReplay
     };
 
     global.RepeticionOnline = RepeticionOnline;
