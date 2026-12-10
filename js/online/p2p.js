@@ -195,10 +195,26 @@
 
         function emitirATodos(canal, tipo, data) {
             if (!salaId) return;
+            const esGame = canal === 'game';
+            let paquete = null;
+            let raw = null;
             jugadoresIds.forEach(id => {
-                if (id !== tuId) {
-                    enviarAPeer(id, canal, tipo, data);
+                if (id === tuId) return;
+                const peer = peers.get(id);
+                const dc = peer && (esGame ? peer.gameDc : peer.ctrlDc);
+                if (dc && dc.readyState === 'open') {
+                    if (raw === null) {
+                        paquete = { t: tipo, p: data };
+                        raw = JSON.stringify(paquete);
+                    }
+                    if (esGame) {
+                        if (raw.length <= MAX_DC_CHUNK && enviarRawDc(dc, raw)) return;
+                    } else if (enviarRawDc(dc, raw)) {
+                        return;
+                    }
                 }
+                if (paquete === null) paquete = { t: tipo, p: data };
+                socket.emit('p2p:relay', { to: id, ch: canal, pkt: paquete });
             });
         }
 

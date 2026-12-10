@@ -143,8 +143,12 @@ test('catalogo de clubes incluye Nueva Chicago, escudos reales y estadios de clu
 
     const bombonera = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_bombonera');
     assert.ok(bombonera);
-    assert.equal(Clubes.TAMANOS_JUGADORES.length, 8);
-    assert.equal(Clubes.TAMANOS_JUGADORES[7].id, '11v11');
+    assert.equal(Clubes.TAMANOS_JUGADORES.length, 11);
+    assert.ok(Clubes.TAMANOS_JUGADORES.some(t => t.id === '11v11'));
+    assert.equal(Clubes.TAMANOS_JUGADORES.some(t => t.id === 'xl' || t.id === 'xxl'), false);
+    assert.equal(Clubes.obtenerTamanoJugadores('5v5').metros, '40×20m');
+    assert.equal(Clubes.obtenerTamanoJugadores('8v8').metros, '65×34m');
+    assert.equal(Clubes.obtenerTamanoJugadores('11v11').metros, '105×55m');
 });
 
 test('cooldowns en tiro al arco y atajada y cancelacion de tiro al arco cuando termina en gol', () => {

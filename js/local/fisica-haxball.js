@@ -17,6 +17,7 @@
  */
 (function (global) {
     const Hbs = global.FisicaHbs || (typeof require === 'function' ? require('./fisica-hbs.js') : null);
+    const Formacion = global.FormacionOnline || (typeof require === 'function' ? require('../online/formacion.js') : null);
     // Valores de los estadios Futsal de HaxBall ("Futsal x3/x4 by Bazinga", "Futsal 1v1"):
     // playerPhysics / ballPhysics. Comparados con el Classic: el jugador acelera más
     // (0.11 vs 0.1 → velocidad máxima 2.64 px/tick en vez de 2.4).
@@ -158,6 +159,13 @@
             return posicionEspectadorPractica(mapa, specs);
         }
         const equipo = jugador.equipo === 'blue' ? 'blue' : 'red';
+        if (jugador.formacion && Formacion && Formacion.resolverSpawnFormacion) {
+            const radio = Number.isFinite(jugador.rEscalado)
+                ? jugador.rEscalado
+                : ((Number.isFinite(jugador.rBase) ? jugador.rBase : (Number.isFinite(jugador.r) ? jugador.r : JUGADOR.radio)) * (mapa.escala || 1));
+            const custom = Formacion.resolverSpawnFormacion(mapa, jugador.formacion, equipo, equipo === ladoIzquierdo, radio);
+            if (custom) return custom;
+        }
         const companeros = jugadores.slice(0, indice).filter(item => (item.equipo === 'blue' ? 'blue' : 'red') === equipo).length;
         return posicionEnFormacion(mapa, equipo === ladoIzquierdo, companeros);
     }
@@ -214,6 +222,7 @@
             return {
                 id,
                 equipo,
+                formacion: jugador.formacion ? { ...jugador.formacion } : null,
                 x: posicion.x,
                 y: posicion.y,
                 vx: 0,
@@ -336,16 +345,30 @@
 
     /** ¿Tiene este poder activo? (con "combinar" puede tener varios a la vez). */
     function tienePoder(jugador, tipo) {
-        if (jugador.poderes && Object.keys(jugador.poderes).length) return jugador.poderes[tipo] > 0;
+        const poderes = jugador.poderes;
+        if (poderes) {
+            for (const _k in poderes) {
+                return (poderes[tipo] || 0) > 0;
+            }
+        }
         return jugador.activePower === tipo;
     }
 
     /** Lista de poderes activos del jugador (el último que agarró primero). */
     function poderesActivos(jugador) {
-        const lista = jugador.poderes ? Object.keys(jugador.poderes).filter(tipo => jugador.poderes[tipo] > 0) : [];
+        const poderes = jugador.poderes;
+        if (!poderes) return jugador.activePower ? [jugador.activePower] : [];
+        const lista = [];
+        for (const tipo in poderes) {
+            if (poderes[tipo] > 0) lista.push(tipo);
+        }
         if (!lista.length) return jugador.activePower ? [jugador.activePower] : [];
         if (jugador.activePower && lista.includes(jugador.activePower)) {
-            return [jugador.activePower, ...lista.filter(tipo => tipo !== jugador.activePower)];
+            const out = [jugador.activePower];
+            for (let i = 0; i < lista.length; i += 1) {
+                if (lista[i] !== jugador.activePower) out.push(lista[i]);
+            }
+            return out;
         }
         return lista;
     }
@@ -383,11 +406,15 @@
     function patearDisco(jugador, pelota, estado, esPrincipal) {
         const dx = pelota.x - jugador.x;
         const dy = pelota.y - jugador.y;
-        const distancia = Math.hypot(dx, dy);
-        if (distancia - jugador.r - pelota.r >= DISTANCIA_PATADA * estado.mapa.escala) return false;
+        const maxReach = jugador.r + pelota.r + DISTANCIA_PATADA * estado.mapa.escala;
+        const d2 = dx * dx + dy * dy;
+        if (maxReach <= 0 || d2 >= maxReach * maxReach) return false;
+        const distancia = Math.sqrt(d2);
         const nx = distancia > 0 ? dx / distancia : 1;
         const ny = distancia > 0 ? dy / distancia : 0;
-        const pelotaAntes = { x: pelota.x, y: pelota.y, vx: pelota.vx, vy: pelota.vy };
+        const pelotaAntes = esPrincipal && estado.touchEvents
+            ? { x: pelota.x, y: pelota.y, vx: pelota.vx, vy: pelota.vy }
+            : null;
         const superTiro = tienePoder(jugador, 'SUPER_KICK');
         const fuerza = JUGADOR.fuerzaPatada * potencia(jugador, 'SUPER_KICK', 1.8) * estado.mapa.escala;
         pelota.vx += nx * fuerza * pelota.invMass;
@@ -410,15 +437,23 @@
     function intentarPatada(jugador, estado) {
         if (estado.waitingForKickOff && !esEquipoQueSaca(jugador, estado)) return;
         if (patearDisco(jugador, estado.ball, estado, true)) return;
-        const extras = estado.extraBalls || [];
+        const extras = estado.extraBalls;
+        if (!extras || !extras.length) return;
+        const alcance = DISTANCIA_PATADA * estado.mapa.escala;
         let masCercana = null;
         let mejorDist = Infinity;
         for (let i = 0; i < extras.length; i += 1) {
             const eb = extras[i];
-            const distBorde = Math.hypot(eb.x - jugador.x, eb.y - jugador.y) - jugador.r - eb.r;
-            if (distBorde < DISTANCIA_PATADA * estado.mapa.escala && distBorde < mejorDist) {
-                mejorDist = distBorde;
-                masCercana = eb;
+            const maxReach = jugador.r + eb.r + alcance;
+            const dx = eb.x - jugador.x;
+            const dy = eb.y - jugador.y;
+            const d2 = dx * dx + dy * dy;
+            if (maxReach > 0 && d2 < maxReach * maxReach) {
+                const distBorde = Math.sqrt(d2) - jugador.r - eb.r;
+                if (distBorde < mejorDist) {
+                    mejorDist = distBorde;
+                    masCercana = eb;
+                }
             }
         }
         if (masCercana) patearDisco(jugador, masCercana, estado, false);
@@ -452,24 +487,31 @@
     /* ========================= */
 
     function integrar(estado) {
-        estado.players.forEach(jugador => {
+        const players = estado.players;
+        for (let i = 0; i < players.length; i += 1) {
+            const jugador = players[i];
             jugador.x += jugador.vx;
             jugador.y += jugador.vy;
             const damping = jugador.pateando ? JUGADOR.dampingPateando : JUGADOR.damping;
             jugador.vx *= damping;
             jugador.vy *= damping;
-        });
+        }
         const pelota = estado.ball;
+        const dampPelota = estado.fisicaPelota.damping;
         pelota.x += pelota.vx;
         pelota.y += pelota.vy;
-        pelota.vx *= estado.fisicaPelota.damping;
-        pelota.vy *= estado.fisicaPelota.damping;
-        (estado.extraBalls || []).forEach(eb => {
-            eb.x += eb.vx;
-            eb.y += eb.vy;
-            eb.vx *= estado.fisicaPelota.damping;
-            eb.vy *= estado.fisicaPelota.damping;
-        });
+        pelota.vx *= dampPelota;
+        pelota.vy *= dampPelota;
+        const extras = estado.extraBalls;
+        if (extras && extras.length) {
+            for (let i = 0; i < extras.length; i += 1) {
+                const eb = extras[i];
+                eb.x += eb.vx;
+                eb.y += eb.vy;
+                eb.vx *= dampPelota;
+                eb.vy *= dampPelota;
+            }
+        }
     }
 
     /* ========================= */
@@ -480,9 +522,10 @@
     function chocarDiscos(a, b, bCoefA, bCoefB) {
         const dx = a.x - b.x;
         const dy = a.y - b.y;
-        const distancia = Math.hypot(dx, dy);
         const minima = a.r + b.r;
-        if (distancia >= minima || distancia === 0) return false;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= minima * minima || d2 === 0) return false;
+        const distancia = Math.sqrt(d2);
         const nx = dx / distancia;
         const ny = dy / distancia;
         const factor = a.invMass / (a.invMass + b.invMass);
@@ -506,9 +549,10 @@
     function chocarDiscoFijo(disco, fijo, bCoefDisco, bCoefFijo) {
         const dx = disco.x - fijo.x;
         const dy = disco.y - fijo.y;
-        const distancia = Math.hypot(dx, dy);
         const minima = disco.r + fijo.r;
-        if (distancia >= minima || distancia === 0) return;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= minima * minima || d2 === 0) return;
+        const distancia = Math.sqrt(d2);
         const nx = dx / distancia;
         const ny = dy / distancia;
         disco.x += nx * (minima - distancia);
@@ -629,18 +673,22 @@
 
     // Los jugadores pueden salir de las líneas pero no del estadio (como en HaxBall).
     function limitarAlEstadio(jugador, mapa) {
-        const limites = [
-            { eje: 'x', valor: 0, normal: 1 },
-            { eje: 'x', valor: mapa.width, normal: -1 },
-            { eje: 'y', valor: 0, normal: 1 },
-            { eje: 'y', valor: mapa.height, normal: -1 }
-        ];
-        limites.forEach(limite => chocarSegmento(jugador, {
-            ...limite,
-            desde: -Infinity,
-            hasta: Infinity,
-            bCoef: BCOEF_LIMITE_JUGADOR
-        }, JUGADOR.bCoef));
+        const r = jugador.r;
+        const rebote = 1 + JUGADOR.bCoef * BCOEF_LIMITE_JUGADOR;
+        if (jugador.x < r) {
+            jugador.x = r;
+            if (jugador.vx < 0) jugador.vx -= jugador.vx * rebote;
+        } else if (jugador.x > mapa.width - r) {
+            jugador.x = mapa.width - r;
+            if (jugador.vx > 0) jugador.vx -= jugador.vx * rebote;
+        }
+        if (jugador.y < r) {
+            jugador.y = r;
+            if (jugador.vy < 0) jugador.vy -= jugador.vy * rebote;
+        } else if (jugador.y > mapa.height - r) {
+            jugador.y = mapa.height - r;
+            if (jugador.vy > 0) jugador.vy -= jugador.vy * rebote;
+        }
     }
 
     /**
@@ -649,15 +697,13 @@
      * entrar al círculo aunque ocupe la mitad rival.
      */
     function aplicarBarrerasSaque(jugador, estado) {
-        const centroX = estado.mapa.width / 2;
-        const centroY = estado.mapa.height / 2;
+        const centroX = estado.mapa.width * 0.5;
+        const centroY = estado.mapa.height * 0.5;
         const radio = estado.mapa.radioSaque;
         const esIzquierdo = jugador.equipo === estado.ladoIzquierdo;
         const lado = esIzquierdo ? -1 : 1;
         const saca = esEquipoQueSaca(jugador, estado);
-        const dx = jugador.x - centroX;
         const dy = jugador.y - centroY;
-        const distancia = Math.hypot(dx, dy);
         const cruzoLaMitad = (jugador.x - centroX) * lado < jugador.r;
 
         if (!saca) {
@@ -667,8 +713,9 @@
             }
             const minima = radio + jugador.r;
             const dx2 = jugador.x - centroX;
-            const distancia2 = Math.hypot(dx2, dy);
-            if (distancia2 < minima) {
+            const d2 = dx2 * dx2 + dy * dy;
+            if (d2 < minima * minima) {
+                const distancia2 = Math.sqrt(d2);
                 const nx = distancia2 > 0 ? dx2 / distancia2 : lado;
                 const ny = distancia2 > 0 ? dy / distancia2 : 0;
                 jugador.x = centroX + nx * minima;
@@ -684,53 +731,93 @@
 
         if (!cruzoLaMitad) return;
         const maximaEnCirculo = radio - jugador.r;
-        if (distancia <= maximaEnCirculo) return;
+        const dx = jugador.x - centroX;
+        const d2 = dx * dx + dy * dy;
+        if (maximaEnCirculo >= 0 && d2 <= maximaEnCirculo * maximaEnCirculo) return;
+        const distancia = Math.sqrt(d2);
         // Fuera del círculo y del lado rival: se lo devuelve al punto permitido más cercano.
-        const opcionLinea = { x: centroX + lado * jugador.r, y: jugador.y };
-        const opcionCirculo = distancia > 0
-            ? { x: centroX + dx / distancia * Math.max(0, maximaEnCirculo), y: centroY + dy / distancia * Math.max(0, maximaEnCirculo) }
-            : opcionLinea;
-        const costoLinea = Math.hypot(opcionLinea.x - jugador.x, opcionLinea.y - jugador.y);
-        const costoCirculo = Math.hypot(opcionCirculo.x - jugador.x, opcionCirculo.y - jugador.y);
-        const destino = costoLinea <= costoCirculo ? opcionLinea : opcionCirculo;
-        jugador.x = destino.x;
-        jugador.y = destino.y;
+        const opLineaX = centroX + lado * jugador.r;
+        const opLineaY = jugador.y;
+        const radPerm = Math.max(0, maximaEnCirculo);
+        const opCircX = distancia > 0 ? centroX + (dx / distancia) * radPerm : opLineaX;
+        const opCircY = distancia > 0 ? centroY + (dy / distancia) * radPerm : opLineaY;
+        const dlx = opLineaX - jugador.x;
+        const dly = opLineaY - jugador.y;
+        const dcx = opCircX - jugador.x;
+        const dcy = opCircY - jugador.y;
+        if (dlx * dlx + dly * dly <= dcx * dcx + dcy * dcy) {
+            jugador.x = opLineaX;
+            jugador.y = opLineaY;
+        } else {
+            jugador.x = opCircX;
+            jugador.y = opCircY;
+        }
         jugador.vx *= 0.5;
         jugador.vy *= 0.5;
     }
 
     function resolverColisiones(estado, pelotaAnterior = null, extrasAnteriores = null) {
         const { players, ball, postes } = estado;
-        const extras = estado.extraBalls || [];
-        for (let i = 0; i < players.length; i += 1) {
-            for (let j = i + 1; j < players.length; j += 1) {
-                chocarDiscos(players[i], players[j], JUGADOR.bCoef, JUGADOR.bCoef);
+        const nPlayers = players.length;
+        const extras = estado.extraBalls;
+        const nExtras = extras ? extras.length : 0;
+        const bCoefBall = estado.fisicaPelota.bCoef;
+        const segs = segmentosPelota(estado);
+        const enSaque = estado.waitingForKickOff && !estado.golEnCurso;
+        const hasTouchLog = !!estado.touchEvents;
+
+        for (let i = 0; i < nPlayers; i += 1) {
+            const pA = players[i];
+            for (let j = i + 1; j < nPlayers; j += 1) {
+                chocarDiscos(pA, players[j], JUGADOR.bCoef, JUGADOR.bCoef);
             }
         }
-        players.forEach(jugador => {
-            const pelotaAntes = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy };
-            if (chocarDiscos(jugador, ball, JUGADOR.bCoef, estado.fisicaPelota.bCoef)) {
+
+        for (let i = 0; i < nPlayers; i += 1) {
+            const jugador = players[i];
+            const bx = ball.x;
+            const by = ball.y;
+            const bvx = ball.vx;
+            const bvy = ball.vy;
+            if (chocarDiscos(jugador, ball, JUGADOR.bCoef, bCoefBall)) {
+                const pelotaAntes = hasTouchLog ? { x: bx, y: by, vx: bvx, vy: bvy } : null;
                 registrarToque(jugador, estado, { fuePatada: false, superTiro: false, pelotaAntes });
             }
-        });
-        for (let i = 0; i < extras.length; i += 1) {
+        }
+
+        for (let i = 0; i < nExtras; i += 1) {
             const eb = extras[i];
             const prevEb = extrasAnteriores ? extrasAnteriores[i] : null;
-            players.forEach(jugador => chocarDiscos(jugador, eb, JUGADOR.bCoef, estado.fisicaPelota.bCoef));
-            chocarDiscos(ball, eb, estado.fisicaPelota.bCoef, estado.fisicaPelota.bCoef);
-            for (let j = i + 1; j < extras.length; j += 1) {
-                chocarDiscos(eb, extras[j], estado.fisicaPelota.bCoef, estado.fisicaPelota.bCoef);
+            for (let p = 0; p < nPlayers; p += 1) {
+                chocarDiscos(players[p], eb, JUGADOR.bCoef, bCoefBall);
             }
-            postes.forEach(poste => chocarPosteBarrido(eb, poste, estado.fisicaPelota.bCoef, POSTE.bCoef, prevEb));
-            segmentosPelota(estado).forEach(segmento => chocarSegmento(eb, segmento, estado.fisicaPelota.bCoef, prevEb));
+            chocarDiscos(ball, eb, bCoefBall, bCoefBall);
+            for (let j = i + 1; j < nExtras; j += 1) {
+                chocarDiscos(eb, extras[j], bCoefBall, bCoefBall);
+            }
+            for (let k = 0; k < postes.length; k += 1) {
+                chocarPosteBarrido(eb, postes[k], bCoefBall, POSTE.bCoef, prevEb);
+            }
+            for (let s = 0; s < segs.length; s += 1) {
+                chocarSegmento(eb, segs[s], bCoefBall, prevEb);
+            }
         }
-        players.forEach(jugador => postes.forEach(poste => chocarDiscoFijo(jugador, poste, JUGADOR.bCoef, POSTE.bCoef)));
-        postes.forEach(poste => chocarPosteBarrido(ball, poste, estado.fisicaPelota.bCoef, POSTE.bCoef, pelotaAnterior));
-        segmentosPelota(estado).forEach(segmento => chocarSegmento(ball, segmento, estado.fisicaPelota.bCoef, pelotaAnterior));
-        players.forEach(jugador => {
+
+        for (let p = 0; p < nPlayers; p += 1) {
+            const jugador = players[p];
+            for (let k = 0; k < postes.length; k += 1) {
+                chocarDiscoFijo(jugador, postes[k], JUGADOR.bCoef, POSTE.bCoef);
+            }
             limitarAlEstadio(jugador, estado.mapa);
-            if (estado.waitingForKickOff && !estado.golEnCurso) aplicarBarrerasSaque(jugador, estado);
-        });
+            if (enSaque) aplicarBarrerasSaque(jugador, estado);
+        }
+
+        for (let k = 0; k < postes.length; k += 1) {
+            chocarPosteBarrido(ball, postes[k], bCoefBall, POSTE.bCoef, pelotaAnterior);
+        }
+        for (let s = 0; s < segs.length; s += 1) {
+            chocarSegmento(ball, segs[s], bCoefBall, pelotaAnterior);
+        }
     }
 
     /* ========================= */
@@ -830,9 +917,21 @@
             if (estado.activePowerUps.length < ritmoPowerUps(estado).maximo) aparecerPowerUp(estado);
             estado.proximoPowerUpTicks = sortearEspera(estado, TICKS_ENTRE_POWERUPS_MIN, TICKS_ENTRE_POWERUPS_MAX);
         }
-        for (let i = estado.activePowerUps.length - 1; i >= 0; i -= 1) {
-            const powerUp = estado.activePowerUps[i];
-            const jugador = estado.players.find(item => Math.hypot(powerUp.x - item.x, powerUp.y - item.y) < powerUp.r + item.r);
+        const activePU = estado.activePowerUps;
+        const players = estado.players;
+        for (let i = activePU.length - 1; i >= 0; i -= 1) {
+            const powerUp = activePU[i];
+            let jugador = null;
+            for (let p = 0; p < players.length; p += 1) {
+                const item = players[p];
+                const dx = powerUp.x - item.x;
+                const dy = powerUp.y - item.y;
+                const sumR = powerUp.r + item.r;
+                if (dx * dx + dy * dy < sumR * sumR) {
+                    jugador = item;
+                    break;
+                }
+            }
             if (!jugador) continue;
             const tipo = powerUp.type;
             // El mismo poder se acumula siempre; uno distinto se suma solo con "combinar".
@@ -845,30 +944,47 @@
             jugador.niveles = niveles;
             jugador.activePower = powerUp.type;
             actualizarPoderes(jugador);
-            estado.activePowerUps.splice(i, 1);
+            activePU.splice(i, 1);
             estado.eventosTick.push('powerUp');
         }
-        estado.players.forEach(jugador => {
-            if (!jugador.poderes) return;
+        for (let p = 0; p < players.length; p += 1) {
+            const jugador = players[p];
+            const poderes = jugador.poderes;
+            if (!poderes) continue;
             let cambio = false;
-            Object.keys(jugador.poderes).forEach(tipo => {
-                jugador.poderes[tipo] -= 1;
-                if (jugador.poderes[tipo] <= 0) {
-                    delete jugador.poderes[tipo];
+            let hayAlguno = false;
+            for (const tipo in poderes) {
+                hayAlguno = true;
+                poderes[tipo] -= 1;
+                if (poderes[tipo] <= 0) {
+                    delete poderes[tipo];
                     if (jugador.niveles) delete jugador.niveles[tipo];
                     cambio = true;
                 }
-            });
-            if (cambio || jugador.powerTimer > 0) actualizarPoderes(jugador);
-        });
+            }
+            if (hayAlguno && (cambio || jugador.powerTimer > 0)) actualizarPoderes(jugador);
+        }
     }
 
     /** Recalcula radio, poder principal y tiempo restante a partir de `poderes`. */
     function actualizarPoderes(jugador) {
-        const tipos = Object.keys(jugador.poderes || {});
-        if (!tipos.includes(jugador.activePower)) jugador.activePower = tipos[tipos.length - 1] || null;
-        jugador.powerTimer = tipos.reduce((maximo, tipo) => Math.max(maximo, jugador.poderes[tipo]), 0);
-        jugador.r = jugador.rBase * (tipos.includes('BIG') ? potencia(jugador, 'BIG', 1.55) : 1);
+        const poderes = jugador.poderes;
+        let maxTimer = 0;
+        let ultimoTipo = null;
+        let tieneActive = false;
+        let tieneBig = false;
+        if (poderes) {
+            for (const tipo in poderes) {
+                const t = poderes[tipo];
+                if (t > maxTimer) maxTimer = t;
+                ultimoTipo = tipo;
+                if (tipo === jugador.activePower) tieneActive = true;
+                if (tipo === 'BIG') tieneBig = true;
+            }
+        }
+        if (!tieneActive) jugador.activePower = ultimoTipo;
+        jugador.powerTimer = maxTimer;
+        jugador.r = jugador.rBase * (tieneBig ? potencia(jugador, 'BIG', 1.55) : 1);
     }
 
     // En cada saque se limpian los power-ups, pero la bolsa sigue (no se repite
@@ -876,13 +992,15 @@
     function quitarPowerUps(estado) {
         estado.activePowerUps.length = 0;
         estado.proximoPowerUpTicks = sortearEspera(estado, TICKS_PRIMER_POWERUP_MIN, TICKS_PRIMER_POWERUP_MAX);
-        estado.players.forEach(jugador => {
+        const players = estado.players;
+        for (let i = 0; i < players.length; i += 1) {
+            const jugador = players[i];
             jugador.r = jugador.rBase;
             jugador.activePower = null;
             jugador.powerTimer = 0;
             jugador.poderes = {};
             jugador.niveles = {};
-        });
+        }
     }
 
     /* ========================= */
@@ -892,7 +1010,12 @@
     /** Vuelve a todos a su posición y deja la pelota en el centro esperando el saque. */
     function reiniciarSaque(estado) {
         if (estado && estado.motor === 'hbs' && Hbs) return Hbs.reiniciarSaque(estado);
-        const jugadores = estado.players.map(jugador => ({ id: jugador.id, equipo: jugador.equipo }));
+        const jugadores = estado.players.map(jugador => ({
+            id: jugador.id,
+            equipo: jugador.equipo,
+            formacion: jugador.formacion || null,
+            rEscalado: jugador.rBase
+        }));
         estado.players.forEach((jugador, indice) => {
             const posicion = posicionInicial(estado.mapa, estado.ladoIzquierdo, jugadores, indice);
             jugador.x = posicion.x;
@@ -920,13 +1043,31 @@
     /* PASO PRINCIPAL */
     /* ========================= */
 
+    const _pelotaPrevScratch = { x: 0, y: 0 };
+
     function tick(estado, inputs) {
-        estado.players.forEach(jugador => aplicarInput(jugador, inputDe(inputs, jugador), estado));
-        const pelotaAnterior = { x: estado.ball.x, y: estado.ball.y };
-        const extrasAnteriores = (estado.extraBalls || []).map(eb => ({ x: eb.x, y: eb.y }));
+        const players = estado.players;
+        for (let i = 0; i < players.length; i += 1) {
+            const jugador = players[i];
+            aplicarInput(jugador, inputDe(inputs, jugador), estado);
+        }
+        _pelotaPrevScratch.x = estado.ball.x;
+        _pelotaPrevScratch.y = estado.ball.y;
+        const extras = estado.extraBalls;
+        let extrasAnteriores = null;
+        if (extras && extras.length) {
+            if (!estado._extrasPrevScratch) estado._extrasPrevScratch = [];
+            extrasAnteriores = estado._extrasPrevScratch;
+            for (let i = 0; i < extras.length; i += 1) {
+                if (!extrasAnteriores[i]) extrasAnteriores[i] = { x: 0, y: 0 };
+                extrasAnteriores[i].x = extras[i].x;
+                extrasAnteriores[i].y = extras[i].y;
+            }
+            extrasAnteriores.length = extras.length;
+        }
         integrar(estado);
-        resolverColisiones(estado, pelotaAnterior, extrasAnteriores);
-        detectarGol(estado, pelotaAnterior.x);
+        resolverColisiones(estado, _pelotaPrevScratch, extrasAnteriores);
+        detectarGol(estado, _pelotaPrevScratch.x);
         avanzarPowerUps(estado);
     }
 

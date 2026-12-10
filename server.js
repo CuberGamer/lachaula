@@ -3,10 +3,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { Server } = require('socket.io');
 const FisicaHaxball = require('./js/local/fisica-haxball.js');
 const FisicaHbs = require('./js/local/fisica-hbs.js');
 const Clubes = require('./js/online/clubes.js');
+const Formacion = require('./js/online/formacion.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -38,6 +40,7 @@ const TAMANOS_VALIDOS = [
     { id: 'grande', nombre: 'Grande', factor: 1.22 }
 ];
 const ESTADIOS_CLUBES = Clubes.ESTADIOS_CLUBES;
+const TAMANOS_RESUMEN = Clubes.TAMANOS_JUGADORES.map(({ id, etiqueta, nombre, metros }) => ({ id, etiqueta, nombre, metros }));
 const POTENCIADORES_VALIDOS = ['SUPER_KICK', 'BIG', 'SPEED'];
 const MODOS_POTENCIADORES_VALIDOS = ['aleatorio', 'determinado', 'desactivado'];
 
@@ -186,28 +189,29 @@ function cargarCatalogoHbs() {
 
 const CATALOGO_HBS = cargarCatalogoHbs();
 
-function construirMapa(mapaId, modo = 'normal', tamano = '3v3', room = null) {
+function construirMapa(mapaId, modo = 'normal', tamano = '5v5', room = null) {
+    const tamanoObj = TAMANOS_VALIDOS.find(t => t.id === tamano) || Clubes.obtenerTamanoJugadores('5v5');
     const custom = room && Array.isArray(room.mapasCustom)
         ? room.mapasCustom.find(m => m.id === mapaId)
         : null;
-    if (custom) return custom;
+    if (custom) return custom.hbs ? FisicaHbs.escalarMapaHbs(custom, tamanoObj) : custom;
 
     const hbsMapa = CATALOGO_HBS.find(m => m.id === mapaId);
-    if (hbsMapa) return hbsMapa;
+    if (hbsMapa) return FisicaHbs.escalarMapaHbs(hbsMapa, tamanoObj);
 
     const clubEstadio = ESTADIOS_CLUBES.find(m => m.id === mapaId);
     const base = clubEstadio || MAPAS_BASE.find(m => m.id === mapaId) || ESTADIOS_CLUBES[0];
-    const tamanoObj = TAMANOS_VALIDOS.find(t => t.id === tamano) || Clubes.obtenerTamanoJugadores('3v3');
-    const factor = tamanoObj.factor;
-    const baseEscala = Number.isFinite(base.escala) && base.escala > 0
-        ? base.escala
-        : Math.min(1.65, Math.max(1, Math.sqrt((base.width * base.height) / (840 * 400))));
-    const escala = Number((baseEscala * Math.min(1.32, Math.max(0.92, 0.86 + factor * 0.14))).toFixed(3));
+    const dims = Clubes.calcularDimensionesMapa(base, tamanoObj);
+    const escala = dims.escala;
+    const radioSaque = Math.round(Math.min(dims.fieldH * 0.22, dims.fieldW * 0.092));
     const normalizado = FisicaHaxball.normalizarMapa({
         ...base,
-        width: Math.round(base.width * factor),
-        height: Math.round(base.height * factor),
-        goalHeight: Math.round(base.goalHeight * factor),
+        width: dims.width,
+        height: dims.height,
+        goalHeight: dims.goalHeight,
+        margenX: dims.margenX,
+        margenY: dims.margenY,
+        radioSaque,
         profundidadArco: Math.round((Number.isFinite(base.profundidadArco) ? base.profundidadArco : 45) * escala),
         escala,
         modo: modo === 'futsal' ? 'futsal' : 'normal'
@@ -215,25 +219,34 @@ function construirMapa(mapaId, modo = 'normal', tamano = '3v3', room = null) {
     normalizado.category = clubEstadio ? 'Clubes' : 'Original';
     normalizado.tamano = tamanoObj.id;
     normalizado.tamanoNombre = tamanoObj.nombre;
+    normalizado.tamanoMetros = tamanoObj.metros || null;
     if (clubEstadio) {
         normalizado.esClub = true;
         normalizado.club = clubEstadio.club;
         normalizado.clubId = clubEstadio.clubId;
+        normalizado.estadioEstilo = clubEstadio.estadioEstilo || null;
     }
     normalizado.radioPoste = FisicaHaxball.constantes.POSTE.radio * normalizado.escala;
     return normalizado;
 }
 
-const MAPAS_PREVIEW = MAPAS_BASE.map(m => construirMapa(m.id, 'normal', '3v3'));
-const ESTADIOS_CLUBES_PREVIEW = ESTADIOS_CLUBES.map(m => construirMapa(m.id, 'normal', '3v3'));
+const MAPAS_PREVIEW = MAPAS_BASE.map(m => construirMapa(m.id, 'normal', '5v5'));
+const ESTADIOS_CLUBES_PREVIEW = ESTADIOS_CLUBES.map(m => construirMapa(m.id, 'normal', '5v5'));
 
 // ========================= //
 // RUTAS HTTP Y ESTÁTICOS    //
 // ========================= //
 
+const CATALOGO_HBS_JSON = JSON.stringify({ mapas: CATALOGO_HBS });
+const CATALOGO_HBS_GZIP = zlib.gzipSync(CATALOGO_HBS_JSON);
+
 const STATIC_DIRS = ['css', 'js', 'pages', 'img', 'fonts', 'sonidos', 'musica'];
 STATIC_DIRS.forEach(dir => {
-    app.use('/' + dir, express.static(path.join(__dirname, dir)));
+    const esMedia = dir === 'fonts' || dir === 'img' || dir === 'sonidos' || dir === 'musica';
+    app.use('/' + dir, express.static(path.join(__dirname, dir), {
+        etag: true,
+        maxAge: esMedia ? '1d' : 0
+    }));
 });
 
 app.get('/', (req, res) => {
@@ -262,7 +275,16 @@ app.get('/api/musica', (req, res) => {
 });
 
 app.get('/api/mapas-hbs', (req, res) => {
-    res.json({ mapas: CATALOGO_HBS });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (accept.includes('gzip')) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.end(CATALOGO_HBS_GZIP);
+        return;
+    }
+    res.end(CATALOGO_HBS_JSON);
 });
 
 // ========================= //
@@ -337,6 +359,7 @@ function estadoSalaPublico(room, jugador = null) {
             id: j.id,
             nombre: j.nombre,
             equipo: j.equipo,
+            formacion: j.formacion || null,
             admin: j.admin,
             avatar: j.avatar,
             escribiendo: !!j.escribiendo,
@@ -345,7 +368,7 @@ function estadoSalaPublico(room, jugador = null) {
         tiempos: TIEMPOS_VALIDOS,
         golesValidos: GOLES_VALIDOS,
         modos: MODOS_VALIDOS,
-        tamanos: Clubes.TAMANOS_JUGADORES.map(({ id, etiqueta, nombre }) => ({ id, etiqueta, nombre })),
+        tamanos: TAMANOS_RESUMEN,
         config: {
             ...room.config,
             potenciadoresActivos: [...(room.config.potenciadoresActivos || POTENCIADORES_VALIDOS)],
@@ -412,6 +435,25 @@ function equipoAutomatico(room) {
     if (azules < maxPorEquipo) return 'blue';
     if (rojos < maxPorEquipo) return 'red';
     return null;
+}
+
+function asegurarFormacionesSala(room, reiniciarTodos = false) {
+    if (!room || !Array.isArray(room.jugadores)) return;
+    const indices = { red: 0, blue: 0 };
+    room.jugadores.forEach(j => {
+        if (j.equipo !== 'red' && j.equipo !== 'blue') {
+            j.formacion = null;
+            return;
+        }
+        const ord = indices[j.equipo];
+        indices[j.equipo] += 1;
+        if (reiniciarTodos || !j.formacion) {
+            j.formacion = Formacion.posicionFormacionPorDefecto(j.equipo, ord);
+        } else {
+            const clamped = Formacion.clampFormacionEquipo(j.formacion, j.equipo);
+            j.formacion = clamped || Formacion.posicionFormacionPorDefecto(j.equipo, ord);
+        }
+    });
 }
 
 function removerJugadorDeSala(room, jugador, motivo = null) {
@@ -511,6 +553,7 @@ io.on('connection', (socket) => {
             token,
             nombre: nombreJugador,
             equipo: 'red',
+            formacion: Formacion.posicionFormacionPorDefecto('red', 0),
             admin: true,
             avatar: limpiarAvatar(data.avatar),
             escribiendo: false,
@@ -520,7 +563,7 @@ io.on('connection', (socket) => {
         const config = {
             mapaId: 'estadio_bombonera',
             modo: 'normal',
-            tamano: '3v3',
+            tamano: '5v5',
             tiempoMin: 5,
             goles: 3,
             powerUps: true,
@@ -528,6 +571,7 @@ io.on('connection', (socket) => {
             potenciadoresActivos: [...POTENCIADORES_VALIDOS],
             combinarPoderes: false,
             equiposBloqueados: false,
+            modoFormacionBeta: true,
             replaysActivos: true,
             resumenActivo: true,
             clubes: {
@@ -634,12 +678,15 @@ io.on('connection', (socket) => {
         const nombreJugador = limpiarNombre(data.nombreJugador, `Jugador ${room.jugadores.length + 1}`);
         const playerId = `j_${crypto.randomBytes(4).toString('hex')}`;
         const token = generarToken();
+        const equipoInicial = room.partido ? null : equipoAutomatico(room);
+        const ordenEquipo = equipoInicial ? room.jugadores.filter(j => j.equipo === equipoInicial).length : 0;
         const jugador = {
             id: playerId,
             socketId: socket.id,
             token,
             nombre: nombreJugador,
-            equipo: room.partido ? null : equipoAutomatico(room),
+            equipo: equipoInicial,
+            formacion: equipoInicial ? Formacion.posicionFormacionPorDefecto(equipoInicial, ordenEquipo) : null,
             admin: room.jugadores.length === 0,
             avatar: limpiarAvatar(data.avatar),
             escribiendo: false,
@@ -689,18 +736,127 @@ io.on('connection', (socket) => {
         const { room, jugador } = ctx;
         const objetivo = room.jugadores.find(j => j.id === data.jugadorId);
         if (!objetivo) return typeof cb === 'function' && cb({ error: 'Jugador no encontrado.' });
-        if (!jugador.admin && (objetivo.id !== jugador.id || room.config.equiposBloqueados)) {
-            return typeof cb === 'function' && cb({ error: 'Solo el admin puede mover jugadores.' });
-        }
         const equipo = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
-        if (equipo && room.maxJugadores > 0) {
-            const maxPorEquipo = Math.floor(room.maxJugadores / 2);
-            const cant = room.jugadores.filter(j => j.equipo === equipo && j.id !== objetivo.id).length;
-            if (cant >= maxPorEquipo) {
-                return typeof cb === 'function' && cb({ error: 'Ese equipo ya está completo.' });
+        const mismoEquipoEnCancha = !!(
+            objetivo.equipo
+            && (objetivo.equipo === 'red' || objetivo.equipo === 'blue')
+            && jugador.equipo === objetivo.equipo
+            && equipo === objetivo.equipo
+        );
+        const esRival = !!(
+            objetivo.equipo
+            && (objetivo.equipo === 'red' || objetivo.equipo === 'blue')
+            && jugador.equipo
+            && jugador.equipo !== objetivo.equipo
+        );
+        if (objetivo.id !== jugador.id) {
+            if (esRival) {
+                return typeof cb === 'function' && cb({ error: 'No podés mover jugadores del equipo rival.' });
+            }
+            if (!mismoEquipoEnCancha && !jugador.admin) {
+                return typeof cb === 'function' && cb({ error: 'Solo podés mover jugadores de tu propio equipo en la formación.' });
+            }
+        } else if (!jugador.admin && room.config.equiposBloqueados && objetivo.equipo !== equipo) {
+            return typeof cb === 'function' && cb({ error: 'Solo el admin puede cambiar de equipo.' });
+        }
+        let cantEnEquipo = 0;
+        if (equipo) {
+            cantEnEquipo = room.jugadores.filter(j => j.equipo === equipo && j.id !== objetivo.id).length;
+            if (room.maxJugadores > 0) {
+                const maxPorEquipo = Math.floor(room.maxJugadores / 2);
+                if (cantEnEquipo >= maxPorEquipo) {
+                    return typeof cb === 'function' && cb({ error: 'Ese equipo ya está completo.' });
+                }
             }
         }
+        const cambioEquipo = objetivo.equipo !== equipo;
         objetivo.equipo = equipo;
+        if (equipo) {
+            const formacionManual = data.formacion ? Formacion.clampFormacionEquipo(data.formacion, equipo) : null;
+            if (formacionManual) {
+                objetivo.formacion = formacionManual;
+            } else if (cambioEquipo || !objetivo.formacion) {
+                objetivo.formacion = Formacion.posicionFormacionPorDefecto(equipo, cantEnEquipo);
+            }
+        } else {
+            objetivo.formacion = null;
+        }
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true });
+    });
+
+    socket.on('sala:resetFormacion', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const equipoPedido = data && (data.equipo === 'red' || data.equipo === 'blue') ? data.equipo : null;
+        if (equipoPedido) {
+            const habilitado = jugador.equipo === equipoPedido || (jugador.admin && !jugador.equipo);
+            if (!habilitado) {
+                return typeof cb === 'function' && cb({ error: 'No podés cambiar la formación del equipo rival.' });
+            }
+            let ord = 0;
+            room.jugadores.forEach(j => {
+                if (j.equipo === equipoPedido) {
+                    j.formacion = Formacion.posicionFormacionPorDefecto(equipoPedido, ord);
+                    ord += 1;
+                }
+            });
+        } else {
+            if (!jugador.admin) return typeof cb === 'function' && cb({ error: 'Solo el admin puede resetear todas las formaciones.' });
+            asegurarFormacionesSala(room, true);
+        }
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true });
+    });
+
+    socket.on('sala:aplicarFormacion', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const equipo = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
+        if (!equipo) return typeof cb === 'function' && cb({ error: 'Equipo inválido.' });
+        const habilitado = jugador.equipo === equipo || (jugador.admin && !jugador.equipo);
+        if (!habilitado) {
+            return typeof cb === 'function' && cb({ error: 'No podés cambiar la formación del equipo rival.' });
+        }
+        const miembros = room.jugadores.filter(j => j.equipo === equipo);
+        const posiciones = Formacion.aplicarFormacionEquipo(equipo, String(data.formacionId || ''), miembros.length);
+        miembros.forEach((m, idx) => {
+            m.formacion = posiciones[idx] || Formacion.posicionFormacionPorDefecto(equipo, idx);
+        });
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true });
+    });
+
+    socket.on('sala:intercambiarTactica', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const jugadorA = room.jugadores.find(j => j.id === data.jugadorAId);
+        const jugadorB = room.jugadores.find(j => j.id === data.jugadorBId);
+        if (!jugadorA || !jugadorB || jugadorA.id === jugadorB.id) {
+            return typeof cb === 'function' && cb({ error: 'Jugadores inválidos para intercambiar.' });
+        }
+        const eqA = jugadorA.equipo === 'red' || jugadorA.equipo === 'blue' ? jugadorA.equipo : null;
+        const eqB = jugadorB.equipo === 'red' || jugadorB.equipo === 'blue' ? jugadorB.equipo : null;
+        const ambosEnMiEquipo = !!(jugador.equipo && eqA === jugador.equipo && eqB === jugador.equipo);
+        const tocaRival = !!((eqA && jugador.equipo && eqA !== jugador.equipo) || (eqB && jugador.equipo && eqB !== jugador.equipo));
+        const adminEnBanco = !!(jugador.admin && !tocaRival && (!jugador.equipo || eqA === jugador.equipo || eqB === jugador.equipo));
+        if (!ambosEnMiEquipo && !adminEnBanco) {
+            return typeof cb === 'function' && cb({ error: 'Solo podés intercambiar jugadores dentro de tu propio equipo.' });
+        }
+        const fallbackPara = target => {
+            if (target.equipo !== 'red' && target.equipo !== 'blue') return null;
+            const lista = room.jugadores.filter(j => j.equipo === target.equipo);
+            const idx = Math.max(0, lista.findIndex(j => j.id === target.id));
+            return Formacion.posicionFormacionPorDefecto(target.equipo, idx);
+        };
+        const ok = Formacion.intercambiarJugadoresTactica(jugadorA, jugadorB, {
+            posFallbackA: fallbackPara(jugadorA),
+            posFallbackB: fallbackPara(jugadorB)
+        });
+        if (!ok) return typeof cb === 'function' && cb({ error: 'No se pudo intercambiar los jugadores.' });
         emitirEstadoSala(room);
         if (typeof cb === 'function') cb({ ok: true });
     });
@@ -737,6 +893,12 @@ io.on('connection', (socket) => {
         const { room } = ctx;
         if (data.equiposBloqueados !== undefined) {
             room.config.equiposBloqueados = !!data.equiposBloqueados;
+        }
+        if (data.modoFormacionBeta !== undefined) {
+            room.config.modoFormacionBeta = !!data.modoFormacionBeta;
+            if (room.config.modoFormacionBeta) {
+                asegurarFormacionesSala(room, false);
+            }
         }
         if (data.replaysActivos !== undefined) {
             room.config.replaysActivos = !!data.replaysActivos;
@@ -898,6 +1060,7 @@ io.on('connection', (socket) => {
                 j.equipo = null;
             }
         });
+        asegurarFormacionesSala(ctx.room, true);
         emitirMensajeSistema(ctx.room, 'Equipos mezclados al azar.');
         emitirEstadoSala(ctx.room);
         if (typeof cb === 'function') cb({ ok: true });
@@ -910,6 +1073,7 @@ io.on('connection', (socket) => {
         if (!texto) return typeof cb === 'function' && cb({ ok: true });
         io.to(ctx.room.id).emit('sala:chat', {
             sistema: false,
+            deId: ctx.jugador.id,
             de: ctx.jugador.nombre,
             equipo: ctx.jugador.equipo,
             admin: ctx.jugador.admin,
@@ -985,7 +1149,8 @@ io.on('connection', (socket) => {
                     red: Number(data.partido.marcador && data.partido.marcador.red) || 0,
                     blue: Number(data.partido.marcador && data.partido.marcador.blue) || 0
                 },
-                goles: Array.isArray(data.partido.goles) ? data.partido.goles.slice(0, 50) : []
+                goles: Array.isArray(data.partido.goles) ? data.partido.goles.slice(0, 50) : [],
+                puntuacion: (data.partido.puntuacion && typeof data.partido.puntuacion === 'object') ? data.partido.puntuacion : null
             };
         }
 

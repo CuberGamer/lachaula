@@ -33,14 +33,27 @@
         return receptor;
     }
 
+    const BITS_INPUT_LUT = new Array(32);
+    for (let b = 0; b < 32; b += 1) {
+        BITS_INPUT_LUT[b] = Object.freeze({
+            up: !!(b & 1),
+            down: !!(b & 2),
+            left: !!(b & 4),
+            right: !!(b & 8),
+            kick: !!(b & 16)
+        });
+    }
+
     function bitsAInput(bits) {
-        return {
-            up: !!(bits & 1),
-            down: !!(bits & 2),
-            left: !!(bits & 4),
-            right: !!(bits & 8),
-            kick: !!(bits & 16)
-        };
+        return BITS_INPUT_LUT[(bits | 0) & 31];
+    }
+
+    function round2(n) {
+        return Math.round(n * 100) / 100;
+    }
+
+    function round3(n) {
+        return Math.round(n * 1000) / 1000;
     }
 
     function crearMotorPartido(opciones = {}) {
@@ -103,6 +116,45 @@
                 };
             }
 
+            const extras = f.extraBalls;
+            let ebOut = [];
+            if (extras && extras.length) {
+                ebOut = new Array(extras.length);
+                for (let idx = 0; idx < extras.length; idx += 1) {
+                    const eb = extras[idx];
+                    ebOut[idx] = [eb.ownerId, round2(eb.x), round2(eb.y), round2(eb.r), round3(eb.vx || 0), round3(eb.vy || 0), eb.color];
+                }
+            }
+            const activePU = f.activePowerUps;
+            let uOut = [];
+            if (activePU && activePU.length) {
+                uOut = new Array(activePU.length);
+                for (let idx = 0; idx < activePU.length; idx += 1) {
+                    const p = activePU[idx];
+                    uOut[idx] = [round2(p.x), round2(p.y), p.type, round2(p.r)];
+                }
+            }
+            const players = f.players;
+            const nPlayers = players.length;
+            const jOut = new Array(nPlayers);
+            for (let idx = 0; idx < nPlayers; idx += 1) {
+                const p = players[idx];
+                const inp = partido.inputs.get(p.id);
+                jOut[idx] = [
+                    p.id,
+                    round2(p.x),
+                    round2(p.y),
+                    round2(p.r),
+                    p.pateando ? 1 : 0,
+                    FisicaHaxball.codigoPoderes(p),
+                    round3(p.vx),
+                    round3(p.vy),
+                    p.patadaUsada ? 1 : 0,
+                    inp ? inp.tickTecla : -1,
+                    inp ? inp.ticksDesde : 0,
+                    inp ? inp.bits : 0
+                ];
+            }
             const foto = {
                 n: partido.tick,
                 p: !!partido.pausado,
@@ -112,27 +164,11 @@
                 x: !!partido.overtime,
                 t: partido.practica ? partido.elapsedMs : (partido.overtime ? partido.overtimeMs : partido.restanteMs),
                 m: [partido.marcador.red, partido.marcador.blue],
-                b: [f.ball.x, f.ball.y, f.ball.r, f.ball.vx, f.ball.vy],
-                eb: (f.extraBalls || []).map(eb => [eb.ownerId, eb.x, eb.y, eb.r, eb.vx, eb.vy, eb.color]),
-                u: (f.activePowerUps || []).map(p => [p.x, p.y, p.type, p.r]),
-                i: f.lastPowerImpact ? [f.lastPowerImpact.id, f.lastPowerImpact.x, f.lastPowerImpact.y] : null,
-                j: f.players.map(p => {
-                    const inp = partido.inputs.get(p.id) || { bits: 0, tickTecla: -1, ticksDesde: 0 };
-                    return [
-                        p.id,
-                        p.x,
-                        p.y,
-                        p.r,
-                        p.pateando ? 1 : 0,
-                        FisicaHaxball.codigoPoderes(p),
-                        p.vx,
-                        p.vy,
-                        p.patadaUsada ? 1 : 0,
-                        inp.tickTecla,
-                        inp.ticksDesde,
-                        inp.bits
-                    ];
-                })
+                b: [round2(f.ball.x), round2(f.ball.y), round2(f.ball.r), round3(f.ball.vx), round3(f.ball.vy)],
+                eb: ebOut,
+                u: uOut,
+                i: f.lastPowerImpact ? [f.lastPowerImpact.id, round2(f.lastPowerImpact.x), round2(f.lastPowerImpact.y)] : null,
+                j: jOut
             };
             if (partido.fase === 'GOL' && partido.ultimoGol) {
                 foto.ug = [partido.ultimoGol.equipo, partido.ultimoGol.autor || '', partido.ultimoGol.enContra ? 1 : 0];
@@ -156,7 +192,10 @@
                     : [],
                 fase: partido.fase,
                 marcador: { ...partido.marcador },
-                goles: partido.goles.slice()
+                goles: partido.goles.slice(),
+                puntuacion: (!partido.practica && partido.puntuacion)
+                    ? partido.puntuacion.obtenerResumen([])
+                    : null
             };
         }
 
@@ -193,6 +232,7 @@
             }
 
             const cfg = sala.config || {};
+            const usarFormacionBeta = cfg.modoFormacionBeta !== false;
             const esHbs = !!(sala.mapa && sala.mapa.hbs);
             const modoPot = cfg.potenciadoresModo || (cfg.powerUps ? 'aleatorio' : 'desactivado');
             const activosPot = Array.isArray(cfg.potenciadoresActivos) ? cfg.potenciadoresActivos : POTENCIADORES_VALIDOS;
@@ -204,7 +244,11 @@
                 mapa: sala.mapa,
                 ladoIzquierdo: 'red',
                 kickoffTeam,
-                jugadores: enCancha.map(j => ({ id: j.id, equipo: j.equipo })),
+                jugadores: enCancha.map(j => ({
+                    id: j.id,
+                    equipo: j.equipo,
+                    formacion: usarFormacionBeta && j.formacion ? { ...j.formacion } : null
+                })),
                 powerUps: esHbs ? false : modoPot !== 'desactivado',
                 potenciadoresModo: esHbs ? 'desactivado' : modoPot,
                 potenciadoresActivos: activosPot,
@@ -451,16 +495,20 @@
             const jugadoresSala = (sala && sala.jugadores) || [];
             partido.tick += 1;
             const f = partido.fisica;
-            const inputsObj = {};
-            f.players.forEach(p => {
+            if (!partido._inputsScratch) partido._inputsScratch = {};
+            const inputsObj = partido._inputsScratch;
+            for (const k in inputsObj) delete inputsObj[k];
+            const fPlayers = f.players;
+            for (let idx = 0; idx < fPlayers.length; idx += 1) {
+                const p = fPlayers[idx];
                 const inp = partido.inputs.get(p.id);
                 if (inp) {
                     inputsObj[p.id] = bitsAInput(inp.bits);
                     if (inp.tickTecla >= 0) inp.ticksDesde += 1;
                 } else {
-                    inputsObj[p.id] = bitsAInput(0);
+                    inputsObj[p.id] = BITS_INPUT_LUT[0];
                 }
-            });
+            }
 
             f.restoMs = 0;
             const { eventos } = FisicaHaxball.avanzar(f, MS_TICK, inputsObj);
@@ -677,9 +725,12 @@
             }
 
             const eqFisica = jugador.equipo === 'blue' ? 'blue' : (jugador.equipo === 'red' ? 'red' : null);
+            const usarFormacionBeta = !(sala && sala.config && sala.config.modoFormacionBeta === false);
+            const formacion = usarFormacionBeta && jugador.formacion ? { ...jugador.formacion } : null;
 
             if (indice !== -1) {
                 f.players[indice].equipo = eqFisica;
+                f.players[indice].formacion = formacion;
                 if (f.motor === 'hbs' && FisicaHbs) {
                     f.players[indice].cGroup = eqFisica === 'blue'
                         ? FisicaHbs.MASK.blue
@@ -688,10 +739,11 @@
             } else if (f.motor === 'hbs' && FisicaHbs) {
                 const pp = f.mapa.playerPhysics;
                 const cantEquipo = f.players.filter(p => p.equipo === eqFisica).length;
-                const pos = FisicaHbs.posicionJugadorHbs(f.mapa, eqFisica, cantEquipo);
+                const pos = FisicaHbs.posicionJugadorHbs(f.mapa, eqFisica, cantEquipo, formacion);
                 f.players.push({
                     id: jugador.id,
                     equipo: eqFisica,
+                    formacion,
                     x: pos.x,
                     y: pos.y,
                     vx: 0,
@@ -716,11 +768,14 @@
                 const radio = FisicaHaxball.constantes.JUGADOR.radio * f.mapa.escala;
                 const cantEquipo = f.players.filter(p => p.equipo === eqFisica).length;
                 const pos = eqFisica
-                    ? FisicaHaxball.posicionEnFormacion(f.mapa, eqFisica === f.ladoIzquierdo, cantEquipo)
+                    ? (formacion && FisicaHaxball.crearEstado && (global.FormacionOnline || (typeof require === 'function' ? require('./formacion.js') : null))
+                        ? (global.FormacionOnline || require('./formacion.js')).resolverSpawnFormacion(f.mapa, formacion, eqFisica, eqFisica === f.ladoIzquierdo, radio)
+                        : null) || FisicaHaxball.posicionEnFormacion(f.mapa, eqFisica === f.ladoIzquierdo, cantEquipo)
                     : FisicaHaxball.posicionEspectadorPractica(f.mapa, cantEquipo);
                 f.players.push({
                     id: jugador.id,
                     equipo: eqFisica,
+                    formacion,
                     x: pos.x,
                     y: pos.y,
                     vx: 0,
@@ -750,6 +805,7 @@
                 return;
             }
             const cfg = (sala && sala.config) || {};
+            const usarFormacionBeta = cfg.modoFormacionBeta !== false;
             const esHbs = !!(sala.mapa && sala.mapa.hbs);
             const modoPot = cfg.potenciadoresModo || (cfg.powerUps ? 'aleatorio' : 'desactivado');
             const activosPot = Array.isArray(cfg.potenciadoresActivos) ? cfg.potenciadoresActivos : POTENCIADORES_VALIDOS;
@@ -761,7 +817,11 @@
                 mapa: sala.mapa,
                 ladoIzquierdo: 'red',
                 kickoffTeam,
-                jugadores: enCancha.map(j => ({ id: j.id, equipo: j.equipo })),
+                jugadores: enCancha.map(j => ({
+                    id: j.id,
+                    equipo: j.equipo,
+                    formacion: usarFormacionBeta && j.formacion ? { ...j.formacion } : null
+                })),
                 powerUps: esHbs ? false : modoPot !== 'desactivado',
                 potenciadoresModo: esHbs ? 'desactivado' : modoPot,
                 potenciadoresActivos: activosPot,

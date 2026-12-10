@@ -121,3 +121,32 @@ test('deteccion de gol y arcos curvos en mapa HBS', () => {
     assert.ok(eventos.includes('gol'));
     assert.equal(estado.lastGoalTeam, 'red');
 });
+
+test('escalarMapaHbs escala canchas clasicas HBS a medidas 1v1..11v11 manteniendo fisica y goles validos', () => {
+    const Clubes = require('../js/online/clubes.js');
+    const ruta = path.join(__dirname, '..', 'maps', 'haxmaps-catalog.json');
+    const catalog = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+    const item = catalog[0];
+    const base = FisicaHbs.normalizarHbs(item.hbs, { id: item.id, name: item.name, category: item.category });
+
+    const m1 = FisicaHbs.escalarMapaHbs(base, Clubes.obtenerTamanoJugadores('1v1'));
+    const m3 = FisicaHbs.escalarMapaHbs(base, Clubes.obtenerTamanoJugadores('3v3'));
+    const m11 = FisicaHbs.escalarMapaHbs(base, Clubes.obtenerTamanoJugadores('11v11'));
+
+    assert.ok(m1.width < m3.width);
+    assert.ok(m11.width >= Math.round(m3.width * 3.8));
+    assert.ok(m11.bg.width >= Math.round(m3.bg.width * 3.8));
+    assert.equal(m11.tamano, '11v11');
+
+    const estado = FisicaHaxball.crearEstado({
+        mapa: m11,
+        jugadores: [
+            { id: 'r1', equipo: 'red' },
+            { id: 'b1', equipo: 'blue' }
+        ]
+    });
+    for (let t = 0; t < 60; t += 1) {
+        FisicaHaxball.avanzar(estado, 1000 / 60, { r1: { right: true, kick: true }, b1: { left: true } });
+    }
+    assert.ok(Number.isFinite(estado.ball.x) && Number.isFinite(estado.ball.y));
+});

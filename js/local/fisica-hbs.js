@@ -7,6 +7,7 @@
  * Funciona tanto en Node.js (servidor) como en navegador (predicción y dibujo).
  */
 (function (global) {
+    const Formacion = global.FormacionOnline || (typeof require === 'function' ? require('../online/formacion.js') : null);
     const MASK = {
         ball: 1,
         red: 2,
@@ -301,11 +302,24 @@
             const arc = (Math.abs(curveDeg) > 1e-4 || (curveF !== null && Math.abs(curveF) > 1e-6))
                 ? resolverArco(v0.x, v0.y, v1.x, v1.y, curveDeg, curveF)
                 : null;
+            const abx = v1.x - v0.x;
+            const aby = v1.y - v0.y;
+            const minX = arc ? Math.min(v0.x, v1.x, arc.cx - arc.radius) : Math.min(v0.x, v1.x);
+            const maxX = arc ? Math.max(v0.x, v1.x, arc.cx + arc.radius) : Math.max(v0.x, v1.x);
+            const minY = arc ? Math.min(v0.y, v1.y, arc.cy - arc.radius) : Math.min(v0.y, v1.y);
+            const maxY = arc ? Math.max(v0.y, v1.y, arc.cy + arc.radius) : Math.max(v0.y, v1.y);
             segments.push({
                 x0: v0.x,
                 y0: v0.y,
                 x1: v1.x,
                 y1: v1.y,
+                abx,
+                aby,
+                len2: abx * abx + aby * aby,
+                minX,
+                maxX,
+                minY,
+                maxY,
                 bCoef: numero(s.bCoef, 1),
                 cMask: parseFlags(s.cMask, ALL_MASK),
                 cGroup: parseFlags(s.cGroup, MASK.wall),
@@ -511,7 +525,138 @@
         };
     }
 
-    function posicionJugadorHbs(mapa, equipo, orden) {
+    function escalarMapaHbs(mapaBase, tamanoObj = null) {
+        if (!mapaBase || !mapaBase.hbs) return mapaBase;
+        const factor = Math.max(0.5, Number(tamanoObj && tamanoObj.factor) || 1);
+        const tamId = (tamanoObj && tamanoObj.id) || '3v3';
+        const tamNombre = (tamanoObj && tamanoObj.nombre) || '3 vs 3';
+        if (Math.abs(factor - 1) < 0.001) {
+            return {
+                ...mapaBase,
+                escalaMovil: mapaBase.escalaMovil || 1,
+                tamano: tamId,
+                tamanoNombre: tamNombre
+            };
+        }
+
+        const escalaMovil = Number(Math.min(1.32, Math.max(0.92, 0.86 + factor * 0.14)).toFixed(3));
+        const width = Math.round(mapaBase.width * factor);
+        const height = Math.round(mapaBase.height * factor);
+        const bgOrig = mapaBase.bg || {};
+        const bg = {
+            ...bgOrig,
+            width: Number(((bgOrig.width || 0) * factor).toFixed(2)),
+            height: Number(((bgOrig.height || 0) * factor).toFixed(2)),
+            kickOffRadius: Number(((bgOrig.kickOffRadius || 0) * factor).toFixed(2)),
+            cornerRadius: Number(((bgOrig.cornerRadius || 0) * factor).toFixed(2)),
+            goalLine: bgOrig.goalLine === null || bgOrig.goalLine === undefined
+                ? null
+                : Number((bgOrig.goalLine * factor).toFixed(2))
+        };
+
+        const fOrig = mapaBase.field || { left: 0, right: mapaBase.width, top: 0, bottom: mapaBase.height };
+        const field = {
+            left: fOrig.left * factor,
+            right: fOrig.right * factor,
+            top: fOrig.top * factor,
+            bottom: fOrig.bottom * factor
+        };
+
+        const pp = mapaBase.playerPhysics || DEFAULT_PLAYER_PHYSICS;
+        const playerPhysics = {
+            ...pp,
+            radio: pp.radio * escalaMovil,
+            acceleration: pp.acceleration * escalaMovil,
+            kickingAcceleration: pp.kickingAcceleration * escalaMovil,
+            kickStrength: pp.kickStrength * escalaMovil,
+            gravity: Array.isArray(pp.gravity)
+                ? [pp.gravity[0] * escalaMovil, pp.gravity[1] * escalaMovil]
+                : [0, 0]
+        };
+
+        const bp = mapaBase.ballPhysics || DEFAULT_BALL_PHYSICS;
+        const ballPhysics = {
+            ...bp,
+            x: bp.x * factor,
+            y: bp.y * factor,
+            radius: bp.radius * escalaMovil,
+            gravity: Array.isArray(bp.gravity)
+                ? [bp.gravity[0] * escalaMovil, bp.gravity[1] * escalaMovil]
+                : [0, 0]
+        };
+
+        return {
+            ...mapaBase,
+            width,
+            height,
+            escala: Number(((mapaBase.escala || 1) * escalaMovil).toFixed(3)),
+            escalaMovil,
+            tamano: tamId,
+            tamanoNombre: tamNombre,
+            goalHeight: Math.round(mapaBase.goalHeight * factor),
+            margenX: Math.round((mapaBase.margenX || 0) * factor),
+            margenY: Math.round((mapaBase.margenY || 0) * factor),
+            profundidadArco: Math.round((mapaBase.profundidadArco || 35) * factor),
+            radioSaque: (mapaBase.radioSaque || 75) * factor,
+            radioPoste: (mapaBase.radioPoste || 5) * escalaMovil,
+            field,
+            goalTop: mapaBase.goalTop * factor,
+            goalBottom: mapaBase.goalBottom * factor,
+            spawnDistance: mapaBase.spawnDistance * factor,
+            redSpawnPoints: (mapaBase.redSpawnPoints || []).map(p => ({ x: p.x * factor, y: p.y * factor })),
+            blueSpawnPoints: (mapaBase.blueSpawnPoints || []).map(p => ({ x: p.x * factor, y: p.y * factor })),
+            bg,
+            vertexes: (mapaBase.vertexes || []).map(v => ({ ...v, x: v.x * factor, y: v.y * factor })),
+            segments: (mapaBase.segments || []).map(s => {
+                const x0 = s.x0 * factor;
+                const y0 = s.y0 * factor;
+                const x1 = s.x1 * factor;
+                const y1 = s.y1 * factor;
+                const arc = s.arc ? { ...s.arc, cx: s.arc.cx * factor, cy: s.arc.cy * factor, radius: s.arc.radius * factor } : null;
+                const abx = x1 - x0;
+                const aby = y1 - y0;
+                return {
+                    ...s,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    abx,
+                    aby,
+                    len2: abx * abx + aby * aby,
+                    minX: arc ? Math.min(x0, x1, arc.cx - arc.radius) : Math.min(x0, x1),
+                    maxX: arc ? Math.max(x0, x1, arc.cx + arc.radius) : Math.max(x0, x1),
+                    minY: arc ? Math.min(y0, y1, arc.cy - arc.radius) : Math.min(y0, y1),
+                    maxY: arc ? Math.max(y0, y1, arc.cy + arc.radius) : Math.max(y0, y1),
+                    arc
+                };
+            }),
+            planes: (mapaBase.planes || []).map(p => ({ ...p, dist: p.dist * factor })),
+            discs: (mapaBase.discs || []).map(d => ({
+                ...d,
+                x: d.x * factor,
+                y: d.y * factor,
+                radius: d.radius > 18 ? d.radius * factor : d.radius * escalaMovil
+            })),
+            joints: (mapaBase.joints || []).map(j => ({
+                ...j,
+                minLen: j.minLen * factor,
+                maxLen: j.maxLen * factor
+            })),
+            goals: (mapaBase.goals || []).map(g => ({
+                ...g,
+                x0: g.x0 * factor,
+                y0: g.y0 * factor,
+                x1: g.x1 * factor,
+                y1: g.y1 * factor
+            })),
+            playerPhysics,
+            ballPhysics
+        };
+    }
+
+    function posicionJugadorHbs(mapa, equipo, orden, formacion = null) {
+        const em = mapa.escalaMovil || 1;
         if (equipo !== 'red' && equipo !== 'blue') {
             const ox = mapa.width / 2;
             const oy = mapa.height / 2;
@@ -519,8 +664,13 @@
             const paso = Math.floor(orden / 2) + 1;
             return {
                 x: ox,
-                y: Math.max(30, Math.min(mapa.height - 30, oy + dir * paso * 48))
+                y: Math.max(30 * em, Math.min(mapa.height - 30 * em, oy + dir * paso * 48 * em))
             };
+        }
+        if (formacion && Formacion && Formacion.resolverSpawnFormacion) {
+            const radio = (mapa.playerPhysics && mapa.playerPhysics.radio) || 15;
+            const custom = Formacion.resolverSpawnFormacion(mapa, formacion, equipo, equipo !== 'blue', radio);
+            if (custom) return custom;
         }
         const spawns = equipo === 'blue' ? mapa.blueSpawnPoints : mapa.redSpawnPoints;
         if (spawns && spawns.length) {
@@ -530,11 +680,11 @@
         const ox = mapa.width / 2;
         const oy = mapa.height / 2;
         const isRed = equipo !== 'blue';
-        const dist = Math.min(mapa.spawnDistance || 180, ox - 30);
-        const row = orden === 0 ? 0 : (orden % 2 ? -1 : 1) * Math.ceil(orden / 2) * 48;
+        const dist = Math.min(mapa.spawnDistance || 180, ox - 30 * em);
+        const row = orden === 0 ? 0 : (orden % 2 ? -1 : 1) * Math.ceil(orden / 2) * 48 * em;
         return {
             x: ox + (isRed ? -dist : dist),
-            y: Math.max(30, Math.min(mapa.height - 30, oy + row))
+            y: Math.max(30 * em, Math.min(mapa.height - 30 * em, oy + row))
         };
     }
 
@@ -546,11 +696,12 @@
                 const eqItem = item.equipo === 'blue' ? 'blue' : (item.equipo === 'red' ? 'red' : null);
                 return eqItem === equipo;
             }).length;
-            const pos = posicionJugadorHbs(mapa, equipo, sameTeam);
+            const pos = posicionJugadorHbs(mapa, equipo, sameTeam, j.formacion || null);
             const r = mapa.playerPhysics.radio;
             return {
                 id,
                 equipo,
+                formacion: j.formacion ? { ...j.formacion } : null,
                 x: pos.x,
                 y: pos.y,
                 vx: 0,
@@ -650,9 +801,10 @@
         if (!puedenChocar(a.cMask, a.cGroup, b.cMask, b.cGroup, activeKOBits)) return false;
         const dx = a.x - b.x;
         const dy = a.y - b.y;
-        const dist = Math.hypot(dx, dy);
         const minDist = a.r + b.r;
-        if (dist >= minDist || dist === 0) return false;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= minDist * minDist || d2 === 0) return false;
+        const dist = Math.sqrt(d2);
         const nx = dx / dist;
         const ny = dy / dist;
         const sumInv = a.invMass + b.invMass;
@@ -678,9 +830,10 @@
         if (!puedenChocar(disco.cMask, disco.cGroup, fijo.cMask, fijo.cGroup, activeKOBits)) return;
         const dx = disco.x - fijo.x;
         const dy = disco.y - fijo.y;
-        const dist = Math.hypot(dx, dy);
         const minDist = disco.r + fijo.r;
-        if (dist >= minDist || dist === 0) return;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= minDist * minDist || d2 === 0) return;
+        const dist = Math.sqrt(d2);
         const nx = dx / dist;
         const ny = dy / dist;
         disco.x += nx * (minDist - dist);
@@ -708,78 +861,92 @@
         }
     }
 
+    const TWO_PI = Math.PI * 2;
     function enSectorArco(qx, qy, arc) {
         const ang = Math.atan2(qy, qx);
-        const twoPi = Math.PI * 2;
         if (arc.angleRad > 0) {
-            const d = (((ang - arc.a0) % twoPi) + twoPi) % twoPi;
+            const d = (((ang - arc.a0) % TWO_PI) + TWO_PI) % TWO_PI;
             return d <= arc.angleRad + 1e-4;
         }
-        const d = (((arc.a0 - ang) % twoPi) + twoPi) % twoPi;
+        const d = (((arc.a0 - ang) % TWO_PI) + TWO_PI) % TWO_PI;
         return d <= -arc.angleRad + 1e-4;
+    }
+
+    function chocarExtremoArco(disco, px, py, r, r2, bCoef) {
+        const dx = disco.x - px;
+        const dy = disco.y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 === 0 || d2 >= r2) return;
+        const dist = Math.sqrt(d2);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        disco.x += nx * (r - dist);
+        disco.y += ny * (r - dist);
+        const vn = disco.vx * nx + disco.vy * ny;
+        if (vn < 0) {
+            const bounce = 1 + disco.bCoef * bCoef;
+            disco.vx -= nx * vn * bounce;
+            disco.vy -= ny * vn * bounce;
+        }
     }
 
     function chocarSegmento(disco, seg, activeKOBits) {
         if (!puedenChocar(disco.cMask, disco.cGroup, seg.cMask, seg.cGroup, activeKOBits)) return;
+        const r = disco.r;
+        if (seg.minX !== undefined) {
+            if (disco.x + r < seg.minX || disco.x - r > seg.maxX || disco.y + r < seg.minY || disco.y - r > seg.maxY) return;
+        }
         if (seg.arc) {
-            const qx = disco.x - seg.arc.cx;
-            const qy = disco.y - seg.arc.cy;
-            const distC = Math.hypot(qx, qy);
-            if (distC > 1e-6 && enSectorArco(qx, qy, seg.arc)) {
-                const diff = distC - seg.arc.radius;
-                if (Math.abs(diff) < disco.r) {
-                    const sign = diff >= 0 ? 1 : -1;
-                    const nx = (qx / distC) * sign;
-                    const ny = (qy / distC) * sign;
-                    const pen = disco.r - Math.abs(diff);
-                    disco.x += nx * pen;
-                    disco.y += ny * pen;
-                    const vn = disco.vx * nx + disco.vy * ny;
-                    if (vn < 0) {
-                        const bounce = 1 + disco.bCoef * seg.bCoef;
-                        disco.vx -= nx * vn * bounce;
-                        disco.vy -= ny * vn * bounce;
-                    }
-                    return;
-                }
-            }
-            // Extremos del arco
-            const ends = [[seg.x0, seg.y0], [seg.x1, seg.y1]];
-            for (let i = 0; i < 2; i += 1) {
-                const dx = disco.x - ends[i][0];
-                const dy = disco.y - ends[i][1];
-                const dist = Math.hypot(dx, dy);
-                if (dist > 0 && dist < disco.r) {
-                    const nx = dx / dist;
-                    const ny = dy / dist;
-                    disco.x += nx * (disco.r - dist);
-                    disco.y += ny * (disco.r - dist);
-                    const vn = disco.vx * nx + disco.vy * ny;
-                    if (vn < 0) {
-                        const bounce = 1 + disco.bCoef * seg.bCoef;
-                        disco.vx -= nx * vn * bounce;
-                        disco.vy -= ny * vn * bounce;
+            const arc = seg.arc;
+            const qx = disco.x - arc.cx;
+            const qy = disco.y - arc.cy;
+            const d2C = qx * qx + qy * qy;
+            const maxR = arc.radius + r;
+            const minR = Math.max(0, arc.radius - r);
+            if (d2C <= maxR * maxR && d2C >= minR * minR) {
+                const distC = Math.sqrt(d2C);
+                if (distC > 1e-6 && enSectorArco(qx, qy, arc)) {
+                    const diff = distC - arc.radius;
+                    const absDiff = diff < 0 ? -diff : diff;
+                    if (absDiff < r) {
+                        const sign = diff >= 0 ? 1 : -1;
+                        const nx = (qx / distC) * sign;
+                        const ny = (qy / distC) * sign;
+                        const pen = r - absDiff;
+                        disco.x += nx * pen;
+                        disco.y += ny * pen;
+                        const vn = disco.vx * nx + disco.vy * ny;
+                        if (vn < 0) {
+                            const bounce = 1 + disco.bCoef * seg.bCoef;
+                            disco.vx -= nx * vn * bounce;
+                            disco.vy -= ny * vn * bounce;
+                        }
+                        return;
                     }
                 }
             }
+            const r2 = r * r;
+            chocarExtremoArco(disco, seg.x0, seg.y0, r, r2, seg.bCoef);
+            chocarExtremoArco(disco, seg.x1, seg.y1, r, r2, seg.bCoef);
             return;
         }
 
-        const abx = seg.x1 - seg.x0;
-        const aby = seg.y1 - seg.y0;
-        const len2 = abx * abx + aby * aby;
+        const abx = seg.abx !== undefined ? seg.abx : (seg.x1 - seg.x0);
+        const aby = seg.aby !== undefined ? seg.aby : (seg.y1 - seg.y0);
+        const len2 = seg.len2 !== undefined ? seg.len2 : (abx * abx + aby * aby);
         if (len2 < 1e-8) return;
-        const t = Math.max(0, Math.min(1, ((disco.x - seg.x0) * abx + (disco.y - seg.y0) * aby) / len2));
-        const cx = seg.x0 + t * abx;
-        const cy = seg.y0 + t * aby;
-        const dx = disco.x - cx;
-        const dy = disco.y - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist >= disco.r || dist === 0) return;
+        let t = ((disco.x - seg.x0) * abx + (disco.y - seg.y0) * aby) / len2;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const dx = disco.x - (seg.x0 + t * abx);
+        const dy = disco.y - (seg.y0 + t * aby);
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= r * r || d2 === 0) return;
+        const dist = Math.sqrt(d2);
         const nx = dx / dist;
         const ny = dy / dist;
-        disco.x += nx * (disco.r - dist);
-        disco.y += ny * (disco.r - dist);
+        disco.x += nx * (r - dist);
+        disco.y += ny * (r - dist);
         const vn = disco.vx * nx + disco.vy * ny;
         if (vn < 0) {
             const bounce = 1 + disco.bCoef * seg.bCoef;
@@ -846,9 +1013,14 @@
     function patearPelotaHbs(jugador, pelota, estado, pp, esPrincipal) {
         const dx = pelota.x - jugador.x;
         const dy = pelota.y - jugador.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist - jugador.r - pelota.r >= 4) return false;
-        const pelotaAntes = { x: pelota.x, y: pelota.y, vx: pelota.vx, vy: pelota.vy };
+        const alcance = 4 * ((estado && estado.mapa && estado.mapa.escalaMovil) || 1);
+        const maxReach = jugador.r + pelota.r + alcance;
+        const d2 = dx * dx + dy * dy;
+        if (maxReach <= 0 || d2 >= maxReach * maxReach) return false;
+        const dist = Math.sqrt(d2);
+        const pelotaAntes = esPrincipal && estado.touchEvents
+            ? { x: pelota.x, y: pelota.y, vx: pelota.vx, vy: pelota.vy }
+            : null;
         const nx = dist > 0 ? dx / dist : 1;
         const ny = dist > 0 ? dy / dist : 0;
         const kickImpulse = pp.kickStrength * pelota.invMass;
@@ -875,18 +1047,27 @@
 
         if (armado) {
             if (!patearPelotaHbs(jugador, estado.ball, estado, pp, true)) {
-                const extras = estado.extraBalls || [];
-                let masCercana = null;
-                let mejorDist = Infinity;
-                for (let i = 0; i < extras.length; i += 1) {
-                    const eb = extras[i];
-                    const distBorde = Math.hypot(eb.x - jugador.x, eb.y - jugador.y) - jugador.r - eb.r;
-                    if (distBorde < 4 && distBorde < mejorDist) {
-                        mejorDist = distBorde;
-                        masCercana = eb;
+                const extras = estado.extraBalls;
+                if (extras && extras.length) {
+                    const alcance = 4 * ((estado && estado.mapa && estado.mapa.escalaMovil) || 1);
+                    let masCercana = null;
+                    let mejorDist = Infinity;
+                    for (let i = 0; i < extras.length; i += 1) {
+                        const eb = extras[i];
+                        const maxReach = jugador.r + eb.r + alcance;
+                        const dx = eb.x - jugador.x;
+                        const dy = eb.y - jugador.y;
+                        const d2 = dx * dx + dy * dy;
+                        if (maxReach > 0 && d2 < maxReach * maxReach) {
+                            const distBorde = Math.sqrt(d2) - jugador.r - eb.r;
+                            if (distBorde < mejorDist) {
+                                mejorDist = distBorde;
+                                masCercana = eb;
+                            }
+                        }
                     }
+                    if (masCercana) patearPelotaHbs(jugador, masCercana, estado, pp, false);
                 }
-                if (masCercana) patearPelotaHbs(jugador, masCercana, estado, pp, false);
             }
         }
 
@@ -901,25 +1082,49 @@
         jugador.vy += dy * accel + pp.gravity[1];
     }
 
+    function resolverGeometriaDisco(d, segments, planes, staticDiscs, activeKOBits) {
+        const nSegs = segments.length;
+        for (let i = 0; i < nSegs; i += 1) {
+            chocarSegmento(d, segments[i], activeKOBits);
+        }
+        const nPlanes = planes.length;
+        for (let i = 0; i < nPlanes; i += 1) {
+            chocarPlano(d, planes[i], activeKOBits);
+        }
+        const nStatic = staticDiscs ? staticDiscs.length : 0;
+        for (let i = 0; i < nStatic; i += 1) {
+            chocarDiscoFijo(d, staticDiscs[i], activeKOBits);
+        }
+    }
+
+    const _hbsEmptyInput = {};
+
     function tick(estado, inputs) {
         const mapa = estado.mapa;
         const pp = mapa.playerPhysics;
         const bp = mapa.ballPhysics;
+        const players = estado.players;
+        const nPlayers = players.length;
 
-        estado.players.forEach(j => aplicarInput(j, (inputs && inputs[j.id]) || {}, estado));
+        for (let i = 0; i < nPlayers; i += 1) {
+            const j = players[i];
+            aplicarInput(j, (inputs && inputs[j.id]) || _hbsEmptyInput, estado);
+        }
 
-        const pelotaAnterior = { x: estado.ball.x, y: estado.ball.y };
+        const ball = estado.ball;
+        const prevBallX = ball.x;
+        const prevBallY = ball.y;
 
-        estado.players.forEach(j => {
+        for (let i = 0; i < nPlayers; i += 1) {
+            const j = players[i];
             j.x += j.vx;
             j.y += j.vy;
             const damp = j.pateando ? pp.kickingDamping : pp.damping;
             j.vx *= damp;
             j.vy *= damp;
             limitarEstadioHbs(j, mapa);
-        });
+        }
 
-        const ball = estado.ball;
         ball.vx += bp.gravity[0];
         ball.vy += bp.gravity[1];
         ball.x += ball.vx;
@@ -928,8 +1133,10 @@
         ball.vy *= ball.damping;
         limitarEstadioHbs(ball, mapa);
 
-        const extras = estado.extraBalls || [];
-        extras.forEach(eb => {
+        const extras = estado.extraBalls;
+        const nExtras = extras ? extras.length : 0;
+        for (let i = 0; i < nExtras; i += 1) {
+            const eb = extras[i];
             eb.vx += bp.gravity[0];
             eb.vy += bp.gravity[1];
             eb.x += eb.vx;
@@ -937,85 +1144,93 @@
             eb.vx *= eb.damping;
             eb.vy *= eb.damping;
             limitarEstadioHbs(eb, mapa);
-        });
+        }
 
-        (estado.dynamicDiscs || []).forEach(d => {
+        const dynDiscs = estado.dynamicDiscs;
+        const nDyn = dynDiscs ? dynDiscs.length : 0;
+        for (let i = 0; i < nDyn; i += 1) {
+            const d = dynDiscs[i];
             d.x += d.vx;
             d.y += d.vy;
             d.vx *= d.damping;
             d.vy *= d.damping;
-        });
+        }
 
         const activeKOBits = estado.waitingForKickOff && !estado.golEnCurso
             ? (estado.kickoffTeam === 'blue' ? MASK.blueKO : MASK.redKO)
             : 0;
+        const hasTouchLog = !!estado.touchEvents;
 
         // Colisiones entre jugadores
-        for (let i = 0; i < estado.players.length; i += 1) {
-            for (let j = i + 1; j < estado.players.length; j += 1) {
-                chocarDiscos(estado.players[i], estado.players[j], activeKOBits);
+        for (let i = 0; i < nPlayers; i += 1) {
+            const pA = players[i];
+            for (let j = i + 1; j < nPlayers; j += 1) {
+                chocarDiscos(pA, players[j], activeKOBits);
             }
         }
 
         // Jugadores vs pelota
-        estado.players.forEach(j => {
-            const pelotaAntes = { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy };
+        for (let i = 0; i < nPlayers; i += 1) {
+            const j = players[i];
+            const bx = ball.x;
+            const by = ball.y;
+            const bvx = ball.vx;
+            const bvy = ball.vy;
             if (chocarDiscos(j, ball, activeKOBits)) {
+                const pelotaAntes = hasTouchLog ? { x: bx, y: by, vx: bvx, vy: bvy } : null;
                 registrarToque(j, estado, { fuePatada: false, pelotaAntes });
             }
-        });
+        }
 
         // Jugadores, pelota principal y pelotas extra de práctica
-        for (let i = 0; i < extras.length; i += 1) {
+        for (let i = 0; i < nExtras; i += 1) {
             const eb = extras[i];
-            estado.players.forEach(j => chocarDiscos(j, eb, activeKOBits));
+            for (let p = 0; p < nPlayers; p += 1) {
+                chocarDiscos(players[p], eb, activeKOBits);
+            }
             chocarDiscos(ball, eb, activeKOBits);
-            for (let k = i + 1; k < extras.length; k += 1) {
+            for (let k = i + 1; k < nExtras; k += 1) {
                 chocarDiscos(eb, extras[k], activeKOBits);
             }
         }
 
         // Jugadores y pelotas vs geometría del estadio
-        const moviles = [...estado.players, ball, ...extras, ...(estado.dynamicDiscs || [])];
-        for (let m = 0; m < moviles.length; m += 1) {
-            const d = moviles[m];
-            for (let i = 0; i < mapa.segments.length; i += 1) {
-                chocarSegmento(d, mapa.segments[i], activeKOBits);
-            }
-            for (let i = 0; i < mapa.planes.length; i += 1) {
-                chocarPlano(d, mapa.planes[i], activeKOBits);
-            }
-            for (let i = 0; i < (estado.staticDiscs || []).length; i += 1) {
-                chocarDiscoFijo(d, estado.staticDiscs[i], activeKOBits);
-            }
-            for (let i = 0; i < (mapa.vertexes || []).length; i += 1) {
-                const v = mapa.vertexes[i];
-                if (v.cMask && v.cGroup && v.bCoef !== undefined) {
-                    // Los vertexes tienen radio 0 en HaxBall: sólo actúan si hay contacto exacto
-                }
-            }
+        const segments = mapa.segments;
+        const planes = mapa.planes;
+        const staticDiscs = estado.staticDiscs;
+        for (let i = 0; i < nPlayers; i += 1) {
+            resolverGeometriaDisco(players[i], segments, planes, staticDiscs, activeKOBits);
+        }
+        resolverGeometriaDisco(ball, segments, planes, staticDiscs, activeKOBits);
+        for (let i = 0; i < nExtras; i += 1) {
+            resolverGeometriaDisco(extras[i], segments, planes, staticDiscs, activeKOBits);
+        }
+        for (let i = 0; i < nDyn; i += 1) {
+            const dd = dynDiscs[i];
+            resolverGeometriaDisco(dd, segments, planes, staticDiscs, activeKOBits);
+            chocarDiscos(dd, ball, activeKOBits);
+            for (let k = 0; k < nExtras; k += 1) chocarDiscos(dd, extras[k], activeKOBits);
+            for (let p = 0; p < nPlayers; p += 1) chocarDiscos(dd, players[p], activeKOBits);
         }
 
-        // Discos dinámicos vs pelotas y jugadores
-        (estado.dynamicDiscs || []).forEach(dd => {
-            chocarDiscos(dd, ball, activeKOBits);
-            extras.forEach(eb => chocarDiscos(dd, eb, activeKOBits));
-            estado.players.forEach(j => chocarDiscos(dd, j, activeKOBits));
-        });
-
         // Limitar jugadores al viewport cuando no hay planes de contención
-        if (!mapa.planes.length) {
-            estado.players.forEach(j => {
-                j.x = Math.max(j.r, Math.min(mapa.width - j.r, j.x));
-                j.y = Math.max(j.r, Math.min(mapa.height - j.r, j.y));
-            });
+        if (!planes.length) {
+            const w = mapa.width;
+            const h = mapa.height;
+            for (let i = 0; i < nPlayers; i += 1) {
+                const j = players[i];
+                if (j.x < j.r) j.x = j.r;
+                else if (j.x > w - j.r) j.x = w - j.r;
+                if (j.y < j.r) j.y = j.r;
+                else if (j.y > h - j.r) j.y = h - j.r;
+            }
         }
 
         // Detectar gol en goles definidos del .hbs
         if (!estado.golEnCurso && mapa.goals && mapa.goals.length) {
             for (let i = 0; i < mapa.goals.length; i += 1) {
                 const g = mapa.goals[i];
-                if (segmentosCruzan(pelotaAnterior.x, pelotaAnterior.y, ball.x, ball.y, g.x0, g.y0, g.x1, g.y1)) {
+                if (segmentosCruzan(prevBallX, prevBallY, ball.x, ball.y, g.x0, g.y0, g.x1, g.y1)) {
                     // team en .hbs indica el equipo dueño del arco; anota el rival
                     estado.lastGoalTeam = g.team === 'red' ? 'blue' : 'red';
                     estado.goalDetected = true;
@@ -1034,7 +1249,7 @@
         estado.players.forEach(j => {
             const ord = conteos[j.equipo] || 0;
             conteos[j.equipo] = ord + 1;
-            const pos = posicionJugadorHbs(mapa, j.equipo, ord);
+            const pos = posicionJugadorHbs(mapa, j.equipo, ord, j.formacion || null);
             j.x = pos.x;
             j.y = pos.y;
             j.vx = 0;
@@ -1154,6 +1369,7 @@
         parseHbsTexto,
         parseHbsColor,
         normalizarHbs,
+        escalarMapaHbs,
         crearEstado,
         avanzar,
         reiniciarSaque,

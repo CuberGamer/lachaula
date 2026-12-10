@@ -7,25 +7,46 @@ const FisicaHaxball = require('../js/local/fisica-haxball.js');
 
 function mapaClubEscalado(base, tamanoId) {
     const tam = Clubes.obtenerTamanoJugadores(tamanoId);
-    const factor = tam.factor;
-    const baseEscala = Math.min(1.65, Math.max(1, Math.sqrt((base.width * base.height) / (840 * 400))));
-    const escala = Number((baseEscala * Math.min(1.32, Math.max(0.92, 0.86 + factor * 0.14))).toFixed(3));
+    const dims = Clubes.calcularDimensionesMapa(base, tam);
     return FisicaHaxball.normalizarMapa({
         ...base,
-        width: Math.round(base.width * factor),
-        height: Math.round(base.height * factor),
-        goalHeight: Math.round(base.goalHeight * factor),
-        escala
+        width: dims.width,
+        height: dims.height,
+        goalHeight: dims.goalHeight,
+        margenX: dims.margenX,
+        margenY: dims.margenY,
+        escala: dims.escala
     });
 }
 
-test('tamanos de cancha escalan significativamente de 1v1 a 11v11 y mantienen camiseta practica default', () => {
+test('tamanos de cancha cubren 1v1 a 11v11 sin xl/xxl con proporciones rectangulares en 5, 8 y 11', () => {
     const factors = Clubes.TAMANOS_JUGADORES.map(t => t.factor);
+    assert.equal(Clubes.TAMANOS_JUGADORES.length, 11, 'Debe ofrecer exactamente 11 medidas (1v1 a 11v11)');
+    assert.equal(Clubes.TAMANOS_JUGADORES.some(t => t.id === 'xl' || t.id === 'xxl'), false);
     for (let i = 1; i < factors.length; i += 1) {
         assert.ok(factors[i] > factors[i - 1], `Factor ${i} debe ser mayor al anterior`);
     }
     assert.ok(factors[0] <= 0.75);
-    assert.ok(factors[factors.length - 1] >= 2.8);
+    assert.ok(factors[factors.length - 1] >= 3.8);
+
+    const bombonera = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_bombonera');
+    const monumental = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_monumental');
+    const ref5 = mapaClubEscalado(bombonera, '5v5');
+    for (const est of Clubes.ESTADIOS_CLUBES) {
+        const m5Est = mapaClubEscalado(est, '5v5');
+        assert.equal(m5Est.field.right - m5Est.field.left, ref5.field.right - ref5.field.left, `${est.id} debe tener el mismo ancho de cancha en 5v5`);
+        assert.equal(m5Est.field.bottom - m5Est.field.top, ref5.field.bottom - ref5.field.top, `${est.id} debe tener el mismo alto de cancha en 5v5`);
+        assert.equal(m5Est.escala, ref5.escala, `${est.id} debe mantener la misma escala jugador/cancha en 5v5`);
+    }
+    for (const tam of Clubes.TAMANOS_JUGADORES) {
+        const mBom = mapaClubEscalado(bombonera, tam.id);
+        const mMon = mapaClubEscalado(monumental, tam.id);
+        const fBom = (mBom.field.right - mBom.field.left) / (mBom.field.bottom - mBom.field.top);
+        const fMon = (mMon.field.right - mMon.field.left) / (mMon.field.bottom - mMon.field.top);
+        assert.ok(fBom >= 1.88, `${tam.id} Bombonera no debe quedar cuadrada (${fBom.toFixed(2)})`);
+        assert.ok(fMon >= 1.88, `${tam.id} Monumental no debe quedar cuadrada (${fMon.toFixed(2)})`);
+        assert.ok(mMon.width / mMon.height >= 1.72, `${tam.id} Monumental exterior debe mantener ancho rectangular (${(mMon.width / mMon.height).toFixed(2)})`);
+    }
 
     assert.ok(Clubes.CAMISETA_PRACTICA);
     assert.equal(Clubes.CAMISETA_PRACTICA.id, 'practica');
@@ -41,7 +62,7 @@ test('camara muestra cancha entera en 1v1..3v3 y hace zoom + minimapa en 5v5..11
     const m5 = mapaClubEscalado(bombonera, '5v5');
     const m11 = mapaClubEscalado(bombonera, '11v11');
 
-    assert.ok(m11.width >= m3.width * 2.8, '11v11 debe aumentar mucho respecto a 3v3');
+    assert.ok(m11.width >= m3.width * 3.0, '11v11 debe escalar a medidas reales de 105m respecto a 3v3');
 
     const z1 = Camara.zoomDe(m1, 0);
     const z3 = Camara.zoomDe(m3, 0);
@@ -50,7 +71,7 @@ test('camara muestra cancha entera en 1v1..3v3 y hace zoom + minimapa en 5v5..11
 
     assert.equal(z1, 1);
     assert.equal(z3, 1);
-    assert.ok(z5 > 1.25, `5v5 debe activar zoom (${z5})`);
+    assert.ok(z5 > 1.05, `5v5 debe activar zoom (${z5})`);
     assert.ok(z11 > 1.8, `11v11 debe activar zoom fuerte (${z11})`);
 
     const cam3 = Camara.actualizarCamara(null, m3, { x: 100, y: 100 }, 0, 16);

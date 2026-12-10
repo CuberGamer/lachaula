@@ -27,12 +27,30 @@
     const reproductores = {};
     let volumenForzado = null;
 
+    let ajustesCache = null;
+    let ajustesRawCache = null;
+
     function leerAjustes() {
         try {
-            return JSON.parse(global.localStorage.getItem('lachaula_settings') || '{}') || {};
+            const raw = global.localStorage.getItem('lachaula_settings') || '{}';
+            if (ajustesCache && raw === ajustesRawCache) return ajustesCache;
+            ajustesRawCache = raw;
+            ajustesCache = JSON.parse(raw) || {};
+            return ajustesCache;
         } catch (error) {
             return {};
         }
+    }
+
+    function invalidarAjustesCache() {
+        ajustesCache = null;
+        ajustesRawCache = null;
+    }
+
+    if (global.addEventListener) {
+        global.addEventListener('storage', evento => {
+            if (!evento || evento.key === 'lachaula_settings') invalidarAjustesCache();
+        });
     }
 
     function volumen() {

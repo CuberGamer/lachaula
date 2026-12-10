@@ -62,8 +62,18 @@ body.online::after {
 }
 
 body.online--en-sala .online-conexion {
-    top: 13px;
-    right: 92px;
+    position: static;
+    flex-shrink: 0;
+    padding: 6px 10px;
+}
+
+.hud-conexion-slot {
+    display: inline-flex;
+    align-items: center;
+}
+
+.hud-conexion-slot:empty {
+    display: none;
 }
 
 .online-conexion--ok { color: #4ade80; }
@@ -375,11 +385,11 @@ body.online--en-sala .online-conexion {
 /* ---------- Sala ---------- */
 
 .online-sala {
-    display: grid;
-    grid-template-columns: 1fr minmax(250px, 296px);
-    gap: 14px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
     height: 100vh;
-    padding: 16px 16px 16px;
+    padding: 14px 16px 16px;
 }
 
 .online-sala[hidden],
@@ -392,6 +402,7 @@ body.online--en-sala .online-conexion {
 }
 
 .online-juego {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -400,6 +411,10 @@ body.online--en-sala .online-conexion {
 }
 
 /* Marcador superior estilo transmisión FIFA (compacto, mate y centrado) */
+body.online--panel-abierto .broadcast-hud {
+    display: none !important;
+}
+
 .broadcast-hud {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -618,7 +633,40 @@ body.online--en-sala .online-conexion {
     font-weight: 700;
 }
 
-.hud-action-btn--menu.hud-action-btn--activo {
+.hud-action-btn--chat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #f8fafc;
+    font-weight: 700;
+}
+
+.hud-action-btn--chat[data-has-rec="1"] {
+    box-shadow: inset 0 -2px 0 var(--fifa-pink);
+}
+
+.hud-chat-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--fifa-pink);
+    color: #ffffff;
+    font-size: .64rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.hud-chat-badge[hidden] {
+    display: none;
+}
+
+.hud-action-btn--menu.hud-action-btn--activo,
+.hud-action-btn--chat.hud-action-btn--activo {
     background: rgba(236, 72, 153, .16);
     color: #ffffff;
 }
@@ -842,19 +890,10 @@ body.online--en-sala .online-conexion {
     background: rgba(255, 255, 255, .01);
 }
 
-.online-exit-btn--top {
-    position: fixed;
-    top: 12px;
-    right: 16px;
-    z-index: 42;
-    min-height: 0 !important;
-    padding: 6px 13px !important;
-}
-
 .online-exit-btn,
 .online-dialogo .ssf-button-danger {
     min-height: 0;
-    padding: 7px 14px;
+    padding: 7px 13px;
     background: var(--fifa-elevated) !important;
     border-color: rgba(244, 63, 94, .35) !important;
     color: #fda4af !important;
@@ -939,8 +978,66 @@ body.online--en-sala .online-conexion {
     line-height: 1;
 }
 
-.online-panel__iconbtn[hidden] {
-    display: none;
+.online-panel__iconbtn[hidden],
+.online-panel__navbtn[hidden],
+.online-panel__exitbtn[hidden] {
+    display: none !important;
+}
+
+.online-panel__navbtn,
+.online-panel__chatbtn,
+.online-panel__exitbtn {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: .72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1;
+}
+
+.online-panel__navbtn {
+    border-color: rgba(236, 72, 153, .45);
+    background: rgba(236, 72, 153, .14);
+    color: #fbcfe8;
+}
+
+.online-panel__navbtn:hover {
+    border-color: var(--fifa-pink);
+    background: rgba(236, 72, 153, .26);
+}
+
+.online-panel__chatbtn.hud-action-btn--activo {
+    border-color: var(--fifa-pink);
+    background: rgba(236, 72, 153, .2);
+    color: #ffffff;
+}
+
+.online-panel__chatbtn[data-has-rec="1"] {
+    border-color: rgba(52, 211, 153, .7);
+}
+
+.online-panel__exitbtn {
+    border-color: rgba(244, 63, 94, .45);
+    background: rgba(244, 63, 94, .12);
+    color: #fecdd3;
+}
+
+.online-panel__exitbtn:hover {
+    border-color: #fb7185;
+    background: rgba(244, 63, 94, .24);
+}
+
+.hud-chat-badge--mini {
+    min-width: 16px;
+    height: 16px;
+    font-size: .62rem;
+}
+
+.hud-chat-badge--mini[hidden] {
+    display: none !important;
 }
 
 .online-tabpane {
@@ -1036,6 +1133,10 @@ body.online--en-sala .online-conexion {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
+}
+
+.online-equipos[hidden] {
+    display: none !important;
 }
 
 .online-equipos--lobby {
@@ -1561,6 +1662,774 @@ body.online--en-sala .online-conexion {
     color: var(--fifa-muted);
 }
 
+.lobby-estadio-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 11px;
+    border: 1px solid var(--fifa-border);
+    border-radius: 9px;
+    background: var(--fifa-surface);
+    color: #e2e8f0;
+    font-family: var(--ui-font);
+    font-size: .74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.lobby-estadio-btn:hover {
+    border-color: var(--fifa-pink);
+    background: var(--fifa-elevated);
+    color: #ffffff;
+}
+
+.lobby-estadio-btn__label {
+    color: var(--fifa-muted);
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+
+.lobby-estadio-btn__val {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    color: #f8fafc;
+    font-weight: 700;
+}
+
+.lobby-estadio-btn__arrow {
+    color: var(--fifa-pink);
+    font-size: .95rem;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+/* ---------- Pestaña 2 (BETA): Pizarra táctica y banco de suplentes ---------- */
+
+.badge-beta {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border: 1px solid rgba(251, 191, 36, .5);
+    border-radius: 4px;
+    background: rgba(251, 191, 36, .14);
+    color: #fde047;
+    font-family: var(--ui-font);
+    font-size: .58rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    line-height: 1.2;
+}
+
+.tactica-lobby {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 232px;
+    gap: 12px;
+    align-items: center;
+}
+
+.tactica-lobby[hidden] {
+    display: none !important;
+}
+
+.lobby-tactica-shell {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    height: clamp(220px, 44dvh, 410px);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.lobby-tactica-shell[hidden] {
+    display: none !important;
+}
+
+.tactica-cancha-stage,
+.lobby-replay-slot {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    container-type: size;
+    overflow: visible;
+    transition: opacity 280ms cubic-bezier(.16, 1, .3, 1), transform 280ms cubic-bezier(.16, 1, .3, 1), visibility 0s;
+}
+
+.lobby-tactica-shell[data-vista="formacion"] .tactica-cancha-stage {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    visibility: visible;
+    z-index: 2;
+}
+
+.lobby-tactica-shell[data-vista="formacion"] .lobby-replay-slot {
+    opacity: 0;
+    transform: translateY(8px) scale(.985);
+    pointer-events: none;
+    visibility: hidden;
+    z-index: 1;
+    transition: opacity 240ms cubic-bezier(.16, 1, .3, 1), transform 240ms cubic-bezier(.16, 1, .3, 1), visibility 0s linear 240ms;
+}
+
+.lobby-tactica-shell[data-vista="replay"] .tactica-cancha-stage {
+    opacity: 0;
+    transform: translateY(-8px) scale(.985);
+    pointer-events: none;
+    visibility: hidden;
+    z-index: 1;
+    transition: opacity 240ms cubic-bezier(.16, 1, .3, 1), transform 240ms cubic-bezier(.16, 1, .3, 1), visibility 0s linear 240ms;
+}
+
+.lobby-tactica-shell[data-vista="replay"] .lobby-replay-slot {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    visibility: visible;
+    z-index: 2;
+}
+
+.tactica-cancha {
+    position: relative;
+    width: min(100cqw, calc(100cqh * 2));
+    height: min(100cqh, calc(100cqw / 2));
+    aspect-ratio: 2 / 1;
+    min-width: 240px;
+    min-height: 120px;
+    overflow: visible;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 14px;
+    background: #234f2c;
+    box-shadow: inset 0 0 36px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .28);
+    user-select: none;
+}
+
+.tactica-cancha__cesped {
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
+    overflow: hidden;
+    background: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, .035) 0 8.33%,
+        rgba(0, 0, 0, .04) 8.33% 16.66%
+    );
+    pointer-events: none;
+}
+
+.tactica-cancha__lineas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 13px;
+    pointer-events: none;
+}
+
+.tactica-mitad {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+}
+
+.tactica-mitad--red {
+    left: 0;
+    border-radius: 13px 0 0 13px;
+    background: rgba(244, 63, 94, .18);
+    box-shadow: inset 0 0 0 2px rgba(244, 63, 94, .55);
+}
+
+.tactica-mitad--blue {
+    right: 0;
+    border-radius: 0 13px 13px 0;
+    background: rgba(56, 189, 248, .18);
+    box-shadow: inset 0 0 0 2px rgba(56, 189, 248, .55);
+}
+
+.tactica-cancha--drop-red .tactica-mitad--red,
+.tactica-cancha--drop-blue .tactica-mitad--blue {
+    opacity: 1;
+}
+
+.tactica-pitch-corner {
+    position: absolute;
+    top: 9px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(50% - 22px);
+}
+
+.tactica-pitch-corner--red {
+    left: 10px;
+}
+
+.tactica-pitch-corner--blue {
+    right: 10px;
+    justify-content: flex-end;
+}
+
+.tactica-pitch-team {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 9px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 10px;
+    background: rgba(11, 14, 22, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.tactica-pitch-team__crest {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.tactica-pitch-team__nombre {
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tactica-pitch-team--red .tactica-pitch-team__nombre {
+    color: var(--team-red-title-color, #fda4af);
+}
+
+.tactica-pitch-team--blue .tactica-pitch-team__nombre {
+    color: var(--team-blue-title-color, #7dd3fc);
+}
+
+.tactica-team-cuenta {
+    padding: 1px 6px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .1);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #f8fafc;
+    font-size: .66rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.tactica-join-btn {
+    padding: 5px 11px;
+    font-size: .68rem;
+    font-weight: 700;
+    border-radius: 9px;
+    flex-shrink: 0;
+    background: rgba(11, 14, 22, .54);
+    border: 1px solid rgba(255, 255, 255, .2);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .1);
+    color: #f8fafc;
+}
+
+.tactica-join-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .2);
+    border-color: rgba(255, 255, 255, .36);
+}
+
+.tactica-join-btn[hidden] {
+    display: none !important;
+}
+
+.tactica-pitch-center-top {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.tactica-replay-switch {
+    padding: 4px 11px;
+    border: 1px solid rgba(236, 72, 153, .6);
+    border-radius: 999px;
+    background: rgba(15, 19, 29, .54);
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    color: #fbcfe8;
+    font-family: var(--ui-font);
+    font-size: .65rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .12);
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.tactica-replay-switch:hover {
+    background: rgba(236, 72, 153, .34);
+    border-color: var(--fifa-pink);
+    color: #ffffff;
+}
+
+.tactica-replay-switch[hidden] {
+    display: none !important;
+}
+
+.tactica-formacion-picker {
+    position: absolute;
+    bottom: 10px;
+    z-index: 6;
+}
+
+.tactica-formacion-picker--red {
+    left: 12px;
+}
+
+.tactica-formacion-picker--blue {
+    right: 12px;
+}
+
+.tactica-formacion-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 9px;
+    background: rgba(11, 14, 22, .52);
+    color: #f8fafc;
+    font-family: var(--ui-font);
+    font-size: .7rem;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .1);
+    transition: border-color 140ms ease, background 140ms ease;
+}
+
+.tactica-formacion-btn:hover:not(:disabled),
+.tactica-formacion-btn[aria-expanded="true"] {
+    border-color: var(--fifa-pink);
+    background: rgba(20, 24, 38, .68);
+}
+
+.tactica-formacion-btn:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+}
+
+.tactica-formacion-menu {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    min-width: 224px;
+    max-width: 258px;
+    max-height: 290px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 11px;
+    background: rgba(13, 16, 24, .66);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .08);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 25;
+}
+
+.tactica-formacion-picker--red .tactica-formacion-menu {
+    left: 0;
+}
+
+.tactica-formacion-picker--blue .tactica-formacion-menu {
+    right: 0;
+}
+
+.tactica-formacion-menu[hidden] {
+    display: none !important;
+}
+
+.tactica-formacion-menu__head {
+    padding: 3px 7px 4px;
+    color: var(--fifa-muted);
+    font-family: var(--ui-font);
+    font-size: .63rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.tactica-formacion-opcion {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #f1f5f9;
+    font-family: var(--ui-font);
+    font-size: .73rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.tactica-formacion-opcion:hover,
+.tactica-formacion-opcion:focus-visible {
+    background: rgba(236, 72, 153, .18);
+    outline: none;
+}
+
+.tactica-formacion-preview {
+    width: 56px;
+    height: 34px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, .2);
+    background: #1d4926;
+    display: block;
+    flex-shrink: 0;
+}
+
+.tactica-formacion-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.tactica-formacion-opcion strong {
+    font-weight: 800;
+    color: #ffffff;
+    font-size: .74rem;
+}
+
+.tactica-formacion-opcion span {
+    font-size: .66rem;
+    color: var(--fifa-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tactica-formacion-opcion--reset {
+    display: flex;
+    justify-content: center;
+    margin-top: 2px;
+    border-top: 1px solid var(--fifa-border);
+    padding-top: 7px;
+    color: #cbd5e1;
+    font-weight: 600;
+}
+
+@keyframes tacticaGhostPop {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(.7);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+.tactica-preview-dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.tactica-preview-dot {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px dashed #fde047;
+    background: rgba(250, 204, 21, .26);
+    box-shadow: 0 0 0 3px rgba(0, 0, 0, .34), 0 0 14px rgba(250, 204, 21, .45);
+    transform: translate(-50%, -50%);
+    animation: tacticaGhostPop 160ms ease both;
+}
+
+.tactica-tokens {
+    position: absolute;
+    inset: 0;
+}
+
+.tactica-token {
+    position: absolute;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: var(--ui-font);
+    transform: translate(-50%, -50%);
+    cursor: default;
+    touch-action: none;
+    z-index: 2;
+}
+
+.tactica-token--draggable {
+    cursor: grab;
+}
+
+.tactica-token--draggable:hover .tactica-token__disco {
+    transform: scale(1.1);
+}
+
+.tactica-token--dragging {
+    opacity: .25;
+}
+
+.tactica-token--bench {
+    position: relative;
+    transform: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    width: 100%;
+    gap: 7px;
+    padding: 5px 9px 5px 6px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .07);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.tactica-token--bench.tactica-token--vos {
+    border-color: rgba(236, 72, 153, .65);
+    background: rgba(236, 72, 153, .14);
+}
+
+.tactica-token__disco {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2.5px solid #0f172a;
+    display: grid;
+    place-items: center;
+    font-size: .78rem;
+    font-weight: 800;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, .55);
+    transition: transform 120ms ease;
+    flex-shrink: 0;
+}
+
+.tactica-token--bench .tactica-token__disco {
+    width: 24px;
+    height: 24px;
+    font-size: .68rem;
+    border-width: 2px;
+}
+
+.tactica-token--vos .tactica-token__disco {
+    box-shadow: 0 0 0 2px #ec4899, 0 4px 12px rgba(0, 0, 0, .6);
+}
+
+.tactica-token__nombre {
+    max-width: 112px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(11, 13, 18, .64);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #f8fafc;
+    font-size: .65rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tactica-token--bench .tactica-token__nombre {
+    padding: 0;
+    background: transparent;
+    max-width: none;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    font-size: .73rem;
+}
+
+.tactica-token--desconectado {
+    opacity: .5;
+}
+
+.tactica-token--swap-target .tactica-token__disco {
+    box-shadow: 0 0 0 3px #ec4899, 0 0 18px rgba(236, 72, 153, .8);
+    transform: scale(1.16);
+}
+
+.tactica-token--swap-target.tactica-token--bench {
+    border-color: var(--fifa-pink);
+    background: rgba(236, 72, 153, .22);
+    transform: scale(1.02);
+}
+
+.tactica-token--mvp .tactica-token__disco {
+    box-shadow: 0 0 0 2.5px #fbbf24, 0 0 14px rgba(251, 191, 36, .62);
+}
+
+.tactica-token--mvp.tactica-token--vos .tactica-token__disco {
+    box-shadow: 0 0 0 2.5px #fbbf24, 0 0 0 4.5px #ec4899, 0 4px 12px rgba(0, 0, 0, .6);
+}
+
+.tactica-token__mvp {
+    position: absolute;
+    top: -8px;
+    right: -12px;
+    padding: 1px 4px;
+    border-radius: 999px;
+    border: 1px solid #fef08a;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #0b0d12;
+    font-family: var(--ui-font);
+    font-size: .52rem;
+    font-weight: 900;
+    letter-spacing: .04em;
+    line-height: 1.1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .6);
+    pointer-events: none;
+    z-index: 3;
+}
+
+.tactica-token--bench .tactica-token__mvp {
+    position: static;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.tactica-drag-ghost {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(1.08);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+}
+
+.tactica-banco {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: clamp(220px, 44dvh, 410px);
+    padding: 10px 11px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 12px;
+    background: rgba(17, 20, 30, .62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    min-height: 0;
+    overflow: hidden;
+    transition: border-color 140ms ease, background 140ms ease;
+}
+
+.tactica-banco--drop {
+    border-style: dashed;
+    border-color: var(--fifa-pink);
+    background: rgba(236, 72, 153, .1);
+}
+
+.tactica-banco__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.tactica-banco__head .online-mini {
+    background: rgba(255, 255, 255, .1);
+    border-color: rgba(255, 255, 255, .2);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.tactica-banco__head .online-mini:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .2);
+    border-color: rgba(255, 255, 255, .34);
+}
+
+.tactica-banco__head .online-mini[hidden] {
+    display: none !important;
+}
+
+.tactica-banco__head h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #cbd5e1;
+    font-family: var(--ui-font);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.tactica-banco__lista {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+
+.tactica-banco__vacio {
+    color: var(--fifa-muted);
+    font-size: .74rem;
+    font-style: italic;
+}
+
 /* ---------- Pestaña 1: Estadios ---------- */
 
 .estadios-layout {
@@ -1583,221 +2452,503 @@ body.online--en-sala .online-conexion {
 .estadios-ruleta {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
+    gap: 10px;
     width: 100%;
     flex: 1;
     min-height: 0;
 }
 
-.estadio-slot {
+.stadium-hero-card {
+    --stadium-accent: #ec4899;
     position: relative;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 10px;
     margin: 0;
-    border: 1px solid var(--fifa-border);
-    border-radius: 12px;
-    background: var(--fifa-surface);
+    padding: 11px 12px 12px;
+    border: 1px solid var(--fifa-border-strong);
+    border-radius: 14px;
+    background:
+        radial-gradient(120% 80% at 85% 0%, color-mix(in srgb, var(--stadium-accent) 18%, transparent), transparent 62%),
+        linear-gradient(180deg, rgba(255, 255, 255, .03) 0%, rgba(22, 24, 31, .98) 100%),
+        var(--fifa-surface);
     overflow: hidden;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, .42);
+    transition: border-color 180ms ease, box-shadow 220ms ease, transform 200ms cubic-bezier(.16, 1, .3, 1);
 }
 
-.estadio-slot--sec {
-    width: 56%;
-    max-width: 215px;
-    padding: 5px;
-    cursor: pointer;
-    opacity: .76;
-    transition: opacity 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(.16, 1, .3, 1);
-}
-
-.estadio-slot--sec:hover:not(:disabled) {
-    opacity: 1;
-    border-color: var(--fifa-pink);
-    transform: translateY(-1px);
-}
-
-.estadio-slot--sec:disabled {
-    cursor: default;
-    opacity: .35;
-}
-
-.estadio-slot--sec canvas {
-    display: block;
-    width: 100%;
-    height: 54px;
-    object-fit: contain;
-    background: #0b0d12;
-    border-radius: 8px;
-}
-
-.estadio-flecha {
+.stadium-hero-card::after {
+    content: "";
     position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    font-size: 1.3rem;
-    color: #f8fafc;
-    text-shadow: 0 2px 6px rgba(0, 0, 0, .9);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--stadium-accent), var(--fifa-pink));
+    opacity: .72;
     pointer-events: none;
 }
 
-@keyframes slotMachineNext {
-    0% { transform: translateY(0%); filter: blur(0px); }
-    45% { transform: translateY(-56%); filter: blur(1.4px); }
-    84% { transform: translateY(-76.5%); filter: blur(0px); }
-    100% { transform: translateY(-75%); filter: blur(0px); }
+.stadium-hero-card.estadio-slot--slot-girando {
+    border-color: rgba(236, 72, 153, .65);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, .52), 0 0 26px rgba(236, 72, 153, .16);
 }
 
-@keyframes slotMachinePrev {
-    0% { transform: translateY(-75%); filter: blur(0px); }
-    45% { transform: translateY(-19%); filter: blur(1.4px); }
-    84% { transform: translateY(1.5%); filter: blur(0px); }
-    100% { transform: translateY(0%); filter: blur(0px); }
+.stadium-hero-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
 }
 
-@keyframes slotTitleNext {
-    0% { opacity: .25; transform: translateY(11px); filter: blur(1.5px); }
-    65% { opacity: 1; transform: translateY(-2px); filter: blur(0); }
-    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+.estadios-col-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 0 2px;
+    flex-shrink: 0;
 }
 
-@keyframes slotTitlePrev {
-    0% { opacity: .25; transform: translateY(-11px); filter: blur(1.5px); }
-    65% { opacity: 1; transform: translateY(2px); filter: blur(0); }
-    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+.estadios-col-title {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #f8fafc;
+    font-family: var(--ui-font);
+    font-size: .76rem;
+    font-weight: 800;
+    letter-spacing: .05em;
+    text-transform: uppercase;
 }
 
-@keyframes rouletteInNext {
-    from { opacity: 0; transform: translateY(28px) scale(.94); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+.estadios-col-sub {
+    color: var(--fifa-muted);
+    font-size: .69rem;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-@keyframes rouletteInPrev {
-    from { opacity: 0; transform: translateY(-28px) scale(.94); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+.stadium-hero-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex-wrap: wrap;
 }
 
-@keyframes rouletteInFade {
-    from { opacity: 0; transform: scale(.94); }
-    to { opacity: 1; transform: scale(1); }
+.stadium-hero-estado {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: .63rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
 }
 
-@keyframes rouletteSizePulse {
-    0% { transform: scale(.95); filter: brightness(1.1); }
-    55% { transform: scale(1.02); filter: brightness(1.04); }
-    100% { transform: scale(1); filter: brightness(1); }
+.stadium-hero-estado--actual {
+    border: 1px solid rgba(74, 222, 128, .42);
+    background: rgba(34, 197, 94, .16);
+    color: #86efac;
 }
 
-@keyframes rouletteTitlePop {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
+.stadium-hero-estado--preview {
+    border: 1px solid rgba(251, 191, 36, .45);
+    background: rgba(251, 191, 36, .16);
+    color: #fde047;
+}
+
+.stadium-hero-card--vista-previa {
+    border-color: rgba(251, 191, 36, .52);
+}
+
+.stadium-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--fifa-muted);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.stadium-hero-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.stadium-counter {
+    margin-right: 4px;
+    color: var(--fifa-muted);
+    font-size: .72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.stadium-counter[hidden] {
+    display: none;
+}
+
+.stadium-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--fifa-border-strong);
+    border-radius: 8px;
+    background: var(--fifa-elevated);
+    color: #e2e8f0;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.stadium-nav-btn:hover:not(:disabled) {
+    background: var(--fifa-elevated-hover);
+    border-color: var(--fifa-pink);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.stadium-nav-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.stadium-nav-btn:disabled {
+    opacity: .35;
+    cursor: default;
+}
+
+.stadium-nav-btn[hidden] {
+    display: none;
 }
 
 .estadio-slot-stage {
     position: relative;
     overflow: hidden;
-    border-radius: 8px;
+    border: 1px solid var(--fifa-border);
+    border-radius: 10px;
     background: #0b0d12;
 }
 
 .estadio-slot-stage canvas {
     display: block;
     width: 100%;
-    max-height: 175px;
-    border-radius: 8px;
+    height: 166px;
+    border-radius: 10px;
     background: #0b0d12;
     object-fit: contain;
 }
 
-.estadio-slot--slot-girando {
-    border-color: rgba(236, 72, 153, .85);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, .52), 0 0 28px rgba(236, 72, 153, .28);
-}
-
-.estadio-slot-reel {
+.estadio-slot-ghost {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 400%;
-    display: flex;
-    flex-direction: column;
+    inset: 0;
     z-index: 3;
     pointer-events: none;
     background: #0b0d12;
-    will-change: transform;
+    will-change: transform, opacity;
 }
 
-.estadio-slot-reel__item {
-    flex: 0 0 25%;
-    height: 25%;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #0b0d12;
-}
-
-.estadio-slot-reel__item canvas {
+.estadio-slot-ghost canvas {
     width: 100%;
     height: 100%;
-    max-height: none;
     object-fit: contain;
     display: block;
 }
 
-.estadio-slot-reel--next,
-.estadio-slot-reel--fade {
-    animation: slotMachineNext 540ms cubic-bezier(.18, .9, .24, 1) forwards;
+@keyframes stadiumGhostOutNext {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to { opacity: 0; transform: translateY(-28%) scale(.96); }
 }
 
-.estadio-slot-reel--prev {
-    animation: slotMachinePrev 540ms cubic-bezier(.18, .9, .24, 1) forwards;
+@keyframes stadiumGhostOutPrev {
+    from { opacity: 1; transform: translateY(0) scale(1); }
+    to { opacity: 0; transform: translateY(28%) scale(.96); }
 }
 
-.estadio-slot--anim-next.estadio-slot--sec canvas {
-    animation: rouletteInNext 360ms cubic-bezier(.22, 1, .36, 1) both;
+@keyframes stadiumGhostOutFade {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(.96); }
 }
 
-.estadio-slot--anim-prev.estadio-slot--sec canvas {
-    animation: rouletteInPrev 360ms cubic-bezier(.22, 1, .36, 1) both;
+@keyframes stadiumInNext {
+    from { opacity: .25; transform: translateY(24%) scale(.965); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes stadiumInPrev {
+    from { opacity: .25; transform: translateY(-24%) scale(.965); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes stadiumInFade {
+    from { opacity: .2; transform: scale(.97); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rouletteSizePulse {
+    0% { transform: scale(.97); filter: brightness(1.08); }
+    55% { transform: scale(1.015); filter: brightness(1.03); }
+    100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes stadiumMetaNext {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes stadiumMetaPrev {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.estadio-slot-ghost--next {
+    animation: stadiumGhostOutNext 340ms cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+.estadio-slot-ghost--prev {
+    animation: stadiumGhostOutPrev 340ms cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+.estadio-slot-ghost--fade {
+    animation: stadiumGhostOutFade 260ms cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+.estadio-slot--anim-next .estadio-slot-stage > canvas#previewMapa {
+    animation: stadiumInNext 340ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.estadio-slot--anim-prev .estadio-slot-stage > canvas#previewMapa {
+    animation: stadiumInPrev 340ms cubic-bezier(.16, 1, .3, 1) both;
 }
 
 .estadio-slot--anim-fade .estadio-slot-stage > canvas#previewMapa {
-    animation: rouletteInFade 300ms cubic-bezier(.22, 1, .36, 1) both;
+    animation: stadiumInFade 280ms cubic-bezier(.16, 1, .3, 1) both;
 }
 
 .estadio-slot--anim-pulse.estadio-slot--main {
     animation: rouletteSizePulse 320ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
-.estadio-slot--anim-next figcaption {
-    animation: slotTitleNext 420ms cubic-bezier(.22, 1, .36, 1) both;
+.estadio-slot--anim-next .stadium-hero-titles {
+    animation: stadiumMetaNext 280ms cubic-bezier(.16, 1, .3, 1) both;
 }
 
-.estadio-slot--anim-prev figcaption {
-    animation: slotTitlePrev 420ms cubic-bezier(.22, 1, .36, 1) both;
+.estadio-slot--anim-prev .stadium-hero-titles {
+    animation: stadiumMetaPrev 280ms cubic-bezier(.16, 1, .3, 1) both;
 }
 
-.estadio-slot--anim-fade figcaption {
-    animation: rouletteTitlePop 260ms cubic-bezier(.22, 1, .36, 1) both;
+.estadio-slot--anim-fade .stadium-hero-titles {
+    animation: stadiumMetaNext 240ms cubic-bezier(.16, 1, .3, 1) both;
 }
 
-.estadio-slot--main {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid rgba(236, 72, 153, .52);
-    text-align: center;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, .42), 0 0 28px rgba(124, 58, 237, .12);
-    transition: transform 200ms cubic-bezier(.16, 1, .3, 1), border-color 180ms ease;
+.stadium-hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    padding-top: 2px;
 }
 
-.estadio-slot--main figcaption {
-    margin-top: 9px;
+.stadium-hero-crest-wrap {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--fifa-border-strong);
+    border-radius: 10px;
+    background: var(--fifa-elevated);
+    flex-shrink: 0;
+}
+
+.stadium-hero-crest {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+}
+
+.stadium-hero-crest[hidden],
+.stadium-hero-icon[hidden] {
+    display: none !important;
+}
+
+.stadium-hero-icon {
+    color: var(--fifa-pink);
+}
+
+.stadium-hero-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+}
+
+.stadium-hero-recbtn {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 6px 11px !important;
+    font-size: .71rem !important;
+}
+
+.stadium-hero-title {
     color: #ffffff;
     font-family: var(--ui-font);
-    font-size: .96rem;
+    font-size: 1rem;
     font-weight: 800;
-    letter-spacing: -.01em;
+    letter-spacing: -.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Carril scrolleable de estadios de clubes con snap y profundidad suave */
+.stadium-scroll-rail {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-height: 118px;
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--fifa-border);
+    border-radius: 12px;
+    background: rgba(17, 19, 24, .78);
+    scroll-behavior: smooth;
+    scroll-snap-type: y proximity;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+
+.stadium-scroll-rail[hidden] {
+    display: none;
+}
+
+.stadium-scroll-rail::-webkit-scrollbar {
+    width: 5px;
+}
+
+.stadium-scroll-rail::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .18);
+}
+
+.stadium-rail-item {
+    --club-accent: #ec4899;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 50px;
+    padding: 8px 12px;
+    border: 1px solid var(--fifa-border);
+    border-radius: 10px;
+    background: var(--fifa-surface);
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    scroll-snap-align: center;
+    transform-origin: center center;
+    transition: background 150ms ease, border-color 150ms ease, transform 140ms ease-out, opacity 140ms ease-out;
+}
+
+.stadium-rail-item:hover:not(:disabled) {
+    background: var(--fifa-elevated);
+    border-color: var(--fifa-border-strong);
+    opacity: 1 !important;
+}
+
+.stadium-rail-item--activo {
+    border-color: rgba(236, 72, 153, .62) !important;
+    background: linear-gradient(90deg, rgba(236, 72, 153, .16) 0%, rgba(124, 58, 237, .12) 60%, var(--fifa-elevated) 100%) !important;
+    color: #ffffff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+    opacity: 1 !important;
+    transform: scale(1) !important;
+}
+
+.stadium-rail-item--sala {
+    border-color: rgba(74, 222, 128, .48);
+}
+
+.stadium-rail-badge {
+    padding: 2px 6px;
+    border: 1px solid rgba(74, 222, 128, .45);
+    border-radius: 5px;
+    background: rgba(34, 197, 94, .18);
+    color: #86efac;
+    font-size: .6rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.stadium-rail-badge[hidden] {
+    display: none;
+}
+
+.stadium-rail-item:disabled {
+    cursor: default;
+}
+
+.stadium-rail-crest {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.stadium-rail-texts {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1;
+    min-width: 0;
+}
+
+.stadium-rail-name {
+    font-family: var(--ui-font);
+    font-size: .82rem;
+    font-weight: 700;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stadium-rail-club {
+    font-family: var(--ui-font);
+    font-size: .69rem;
+    font-weight: 600;
+    color: var(--fifa-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stadium-rail-swatch {
+    width: 24px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1.5px solid #ffffff;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22);
 }
 
 .estadios-ruleta-acciones {
@@ -1876,8 +3027,8 @@ body.online--en-sala .online-conexion {
 .estadios-tamanos {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px;
+    justify-content: flex-start;
+    gap: 5px;
     padding: 6px 8px;
     border: 1px solid var(--fifa-border);
     border-radius: 10px;
@@ -1885,15 +3036,18 @@ body.online--en-sala .online-conexion {
 }
 
 .tamano-pill {
-    width: 32px;
-    height: 32px;
+    min-width: 30px;
+    width: auto;
+    flex: 1 0 auto;
+    height: 30px;
+    padding: 0 7px;
     border: 1px solid var(--fifa-border-strong);
     border-radius: 8px;
     background: var(--fifa-elevated);
     color: var(--fifa-muted);
     font-family: var(--ui-font);
     font-weight: 700;
-    font-size: .8rem;
+    font-size: .76rem;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     display: grid;
@@ -1990,6 +3144,7 @@ body.online--en-sala .online-conexion {
 }
 
 .online-miniatura {
+    position: relative;
     display: grid;
     gap: 6px;
     padding: 7px;
@@ -2009,6 +3164,22 @@ body.online--en-sala .online-conexion {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.online-miniatura--sala::after {
+    content: "EN USO";
+    position: absolute;
+    top: 11px;
+    right: 11px;
+    padding: 2px 5px;
+    border: 1px solid rgba(74, 222, 128, .55);
+    border-radius: 5px;
+    background: rgba(11, 13, 18, .9);
+    color: #86efac;
+    font-size: .56rem;
+    font-weight: 800;
+    letter-spacing: .05em;
+    pointer-events: none;
 }
 
 .online-miniatura canvas,
@@ -2036,6 +3207,10 @@ body.online--en-sala .online-conexion {
     background: rgba(236, 72, 153, .12);
     color: #ffffff;
     opacity: 1;
+}
+
+.online-miniatura--sala:disabled {
+    opacity: .9;
 }
 
 /* ---------- Pestaña 3: Configuraciones (Partida + Jugador) ---------- */
@@ -2706,12 +3881,14 @@ body.online--en-sala .online-conexion {
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
-    border: 1px solid rgba(255, 255, 255, .18);
+    border: 1px solid rgba(255, 255, 255, .2);
     border-left: 3px solid var(--fifa-pink);
-    border-radius: 9px;
-    background: rgba(15, 17, 23, .9);
+    border-radius: 10px;
+    background: rgba(11, 14, 22, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
     color: #f8fafc;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .1);
 }
 
 .replay-dot {
@@ -2754,9 +3931,11 @@ body.online--en-sala .online-conexion {
     align-items: center;
     gap: 8px;
     padding: 7px 14px;
-    border: 1px solid rgba(255, 255, 255, .2);
+    border: 1px solid rgba(255, 255, 255, .22);
     border-radius: 10px;
-    background: rgba(15, 17, 23, .92);
+    background: rgba(11, 14, 22, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
     color: #f8fafc;
     font-family: var(--ui-font);
     font-size: .74rem;
@@ -2764,12 +3943,12 @@ body.online--en-sala .online-conexion {
     letter-spacing: .04em;
     cursor: pointer;
     white-space: nowrap;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, .48);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .1);
     transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
 
 .replay-skip-btn:hover:not(:disabled) {
-    background: rgba(30, 35, 48, .96);
+    background: rgba(255, 255, 255, .18);
     border-color: rgba(255, 255, 255, .36);
     transform: translateY(-1px);
 }
@@ -2909,8 +4088,50 @@ button.lobby-goal-chip:hover {
 .spec-replay__head {
     display: flex;
     align-items: center;
+    gap: 8px;
     width: 100%;
     flex-shrink: 0;
+}
+
+.lobby-replay-slot .spec-replay {
+    flex: none;
+    width: min(100cqw, calc(100cqh * 2));
+    height: min(100cqh, calc(100cqw / 2));
+    aspect-ratio: 2 / 1;
+    min-width: 240px;
+    min-height: 120px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 14px;
+    background: #07090e;
+}
+
+.spec-replay__formbtn {
+    padding: 6px 11px;
+    border: 1px solid rgba(236, 72, 153, .55);
+    border-radius: 9px;
+    background: rgba(15, 19, 29, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    color: #fbcfe8;
+    font-family: var(--ui-font);
+    font-size: .71rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1);
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.spec-replay__formbtn:hover {
+    background: rgba(236, 72, 153, .34);
+    border-color: var(--fifa-pink);
+    color: #ffffff;
+}
+
+.spec-replay__formbtn[hidden] {
+    display: none !important;
 }
 
 .spec-replay__barbtn {
@@ -2955,22 +4176,25 @@ button.lobby-goal-chip:hover {
 
 .spec-replay__iconbtn {
     padding: 6px 10px;
-    border: 1px solid var(--fifa-border-strong);
-    border-radius: 8px;
-    background: var(--fifa-elevated);
-    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 9px;
+    background: rgba(11, 14, 22, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    color: #f8fafc;
     font-family: var(--ui-font);
     font-size: .72rem;
     font-weight: 700;
     line-height: 1.1;
     cursor: pointer;
     flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1);
     transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .spec-replay__iconbtn:hover {
-    background: var(--fifa-elevated-hover);
-    border-color: rgba(255, 255, 255, .3);
+    background: rgba(255, 255, 255, .18);
+    border-color: rgba(255, 255, 255, .38);
     color: #ffffff;
 }
 
@@ -3000,6 +4224,11 @@ button.lobby-goal-chip:hover {
     overflow: hidden;
 }
 
+.lobby-replay-slot .spec-replay__stage {
+    border: none;
+    border-radius: 13px;
+}
+
 .spec-replay__stage canvas {
     display: block;
     width: 100%;
@@ -3009,32 +4238,49 @@ button.lobby-goal-chip:hover {
     object-fit: contain;
 }
 
-.spec-replay__overlay {
+.spec-replay__hud-top {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    pointer-events: none;
+}
+
+.spec-replay__top-actions {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: calc(100% - 52px);
-    padding: 4px 9px;
-    border-radius: 7px;
-    background: rgba(7, 9, 14, .78);
-    border: 1px solid rgba(255, 255, 255, .18);
-    backdrop-filter: blur(4px);
+    flex-shrink: 0;
+    pointer-events: auto;
+}
+
+.spec-replay__overlay {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: rgba(11, 14, 22, .54);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, .2);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1);
     pointer-events: none;
-    z-index: 2;
 }
 
 .spec-replay__stage-expand {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 2;
-    padding: 5px 8px;
-    background: rgba(7, 9, 14, .82);
-    border: 1px solid rgba(255, 255, 255, .22);
-    backdrop-filter: blur(4px);
+    position: static;
+    padding: 6px 9px;
 }
 
 .spec-replay__overlay-dot {
@@ -3075,22 +4321,36 @@ button.lobby-goal-chip:hover {
 }
 
 .spec-replay__controls {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    flex-shrink: 0;
+    padding: 5px;
+    max-width: calc(100% - 20px);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(11, 14, 22, .52);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .1);
 }
 
 .spec-replay__nav,
 .spec-replay__playbtn {
-    padding: 6px 10px;
-    border: 1px solid var(--fifa-border-strong);
+    padding: 6px 11px;
+    border: 1px solid rgba(255, 255, 255, .2);
     border-radius: 8px;
-    background: var(--fifa-elevated);
+    background: rgba(255, 255, 255, .09);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     color: #f8fafc;
     font-family: var(--ui-font);
-    font-size: .72rem;
+    font-size: .71rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
@@ -3104,8 +4364,8 @@ button.lobby-goal-chip:hover {
 
 .spec-replay__nav:hover:not(:disabled),
 .spec-replay__playbtn:hover:not(:disabled) {
-    background: var(--fifa-elevated-hover);
-    border-color: rgba(255, 255, 255, .3);
+    background: rgba(255, 255, 255, .2);
+    border-color: rgba(255, 255, 255, .36);
 }
 
 .spec-replay__nav:disabled {
@@ -3113,19 +4373,73 @@ button.lobby-goal-chip:hover {
     cursor: not-allowed;
 }
 
-/* ---------- Chat lateral ---------- */
+/* ---------- Chat plegable (esquina inferior derecha) ---------- */
 
-.online-chat.panel-card {
+@keyframes chatDrawerPopIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.chat-preview-feed {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 4;
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    margin-top: 38px;
-    padding: 14px !important;
-    border: 1px solid var(--fifa-border) !important;
-    border-radius: 16px !important;
+    align-items: flex-end;
+    gap: 4px;
+    max-width: min(310px, calc(100% - 24px));
+    pointer-events: none;
+}
+
+.chat-preview-feed[hidden] {
+    display: none;
+}
+
+.chat-preview-item {
+    max-width: 100%;
+    padding: 5px 10px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 8px;
+    background: rgba(17, 19, 24, .82);
+    color: #f1f5f9;
+    font-family: var(--ui-font);
+    font-size: .76rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .38);
+    animation: tabFadeSlide 160ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.online-chat.panel-card {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 25;
+    width: min(332px, calc(100% - 24px));
+    height: min(336px, 54vh);
+    min-height: 210px;
+    display: flex;
+    flex-direction: column;
+    margin-top: 0;
+    padding: 12px !important;
+    border: 1px solid var(--fifa-border-strong) !important;
+    border-radius: 14px !important;
     background: var(--fifa-bg) !important;
     color: #f8fafc !important;
-    box-shadow: 0 22px 54px rgba(0, 0, 0, .52) !important;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, .72) !important;
+    animation: chatDrawerPopIn 180ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.online-chat.panel-card[hidden] {
+    display: none !important;
 }
 
 .online-chat.panel-card::after {
@@ -3135,18 +4449,28 @@ button.lobby-goal-chip:hover {
 .online-chat.panel-card:hover {
     transform: none !important;
     filter: none !important;
-    box-shadow: 0 22px 54px rgba(0, 0, 0, .52) !important;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, .62) !important;
 }
 
-.online-chat .ssf-subtitle {
-    margin: 0 0 10px;
-    padding: 0 0 8px;
-    border: none;
+.online-chat__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 0 0 7px;
     border-bottom: 1px solid var(--fifa-border);
+    flex-shrink: 0;
+}
+
+.online-chat__header .ssf-subtitle {
+    margin: 0;
+    padding: 0;
+    border: none;
     background: transparent;
     color: #f8fafc !important;
     font-family: var(--ui-font) !important;
-    font-size: .82rem !important;
+    font-size: .8rem !important;
     font-weight: 700 !important;
     letter-spacing: .04em !important;
     text-align: left;
@@ -3154,15 +4478,37 @@ button.lobby-goal-chip:hover {
     text-shadow: none !important;
 }
 
+.online-chat__collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--fifa-border);
+    border-radius: 7px;
+    background: var(--fifa-elevated);
+    color: var(--fifa-muted);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.online-chat__collapse:hover {
+    background: var(--fifa-elevated-hover);
+    border-color: var(--fifa-border-strong);
+    color: #ffffff;
+}
+
 .online-chat__mensajes {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 8px 10px;
     border: 1px solid var(--fifa-border);
     border-radius: 10px;
     background: var(--fifa-surface);
-    font-size: .83rem;
-    line-height: 1.45;
+    font-size: .82rem;
+    line-height: 1.42;
     overflow-wrap: anywhere;
 }
 
@@ -3180,7 +4526,8 @@ button.lobby-goal-chip:hover {
 .online-chat__autor--spec { color: #e2e8f0; }
 
 .online-chat__form {
-    margin-top: 10px;
+    margin-top: 8px;
+    flex-shrink: 0;
 }
 
 .online-chat__form input {
@@ -3188,6 +4535,7 @@ button.lobby-goal-chip:hover {
     border-radius: 10px !important;
     background: var(--fifa-elevated) !important;
     color: #fff !important;
+    font-size: .84rem;
 }
 
 .chat-recomendacion {
@@ -3435,6 +4783,174 @@ button.lobby-goal-chip:hover {
     font-weight: 600;
 }
 
+/* ---------- Menú flotante de estadísticas + gráficos del jugador ---------- */
+
+.jugador-stats-tooltip {
+    position: fixed;
+    z-index: 80;
+    width: 294px;
+    max-width: calc(100vw - 16px);
+    padding: 11px 12px;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 14px;
+    background: rgba(13, 16, 24, .62);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .1);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    pointer-events: none;
+    color: #f8fafc;
+    font-family: var(--ui-font);
+}
+
+.jugador-stats-tooltip[hidden] {
+    display: none !important;
+}
+
+.jst-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--fifa-border);
+}
+
+.jst-identidad {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.jst-nombre-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.jst-nombre {
+    font-size: .84rem;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.jst-mvp {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #fbbf24, #d97706);
+    color: #0b0d12;
+    font-size: .58rem;
+    font-weight: 900;
+    letter-spacing: .04em;
+    flex-shrink: 0;
+}
+
+.jst-sub {
+    font-size: .66rem;
+    font-weight: 700;
+    color: var(--fifa-muted);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.jst-ring {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.jst-ring svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.jst-ring__val {
+    font-size: .74rem;
+    font-weight: 900;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.jst-ring__lbl {
+    font-size: .5rem;
+    font-weight: 700;
+    color: var(--fifa-muted);
+    text-transform: uppercase;
+}
+
+.jst-charts {
+    display: grid;
+    grid-template-columns: 106px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    margin-top: 9px;
+}
+
+.jst-radar {
+    width: 106px;
+    height: 100px;
+    display: block;
+}
+
+.jst-barras {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.jst-bar-row {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 22px;
+    align-items: center;
+    gap: 6px;
+    font-size: .65rem;
+}
+
+.jst-bar-lbl {
+    color: #cbd5e1;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.jst-bar-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .08);
+    overflow: hidden;
+}
+
+.jst-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ec4899, #fbbf24);
+}
+
+.jst-bar-val {
+    text-align: right;
+    font-weight: 800;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+.jst-empty {
+    margin: 7px 0 0;
+    font-size: .64rem;
+    color: var(--fifa-muted);
+    font-style: italic;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .online-panel,
     .online-tabpane--animar,
@@ -3444,15 +4960,17 @@ button.lobby-goal-chip:hover {
     .replay-dot,
     .online-jugador__escribiendo,
     .fifa-minimapa,
-    .estadio-slot-reel,
-    .estadio-slot--anim-next.estadio-slot--sec canvas,
-    .estadio-slot--anim-prev.estadio-slot--sec canvas,
+    .estadio-slot-ghost,
+    .estadio-slot--anim-next .estadio-slot-stage > canvas#previewMapa,
+    .estadio-slot--anim-prev .estadio-slot-stage > canvas#previewMapa,
     .estadio-slot--anim-fade .estadio-slot-stage > canvas#previewMapa,
     .estadio-slot--anim-pulse.estadio-slot--main,
-    .estadio-slot--anim-next figcaption,
-    .estadio-slot--anim-prev figcaption,
-    .estadio-slot--anim-fade figcaption,
-    .chat-recomendacion {
+    .estadio-slot--anim-next .stadium-hero-titles,
+    .estadio-slot--anim-prev .stadium-hero-titles,
+    .estadio-slot--anim-fade .stadium-hero-titles,
+    .chat-recomendacion,
+    .online-chat.panel-card,
+    .chat-preview-item {
         animation: none !important;
     }
 
@@ -3461,8 +4979,9 @@ button.lobby-goal-chip:hover {
     .online-jugador,
     .online-unirme,
     .club-shield-btn,
-    .estadio-slot--sec,
-    .estadio-slot--main,
+    .stadium-hero-card,
+    .stadium-nav-btn,
+    .stadium-rail-item,
     .tamano-pill,
     .online-filtro,
     .online-miniatura,
@@ -3473,6 +4992,7 @@ button.lobby-goal-chip:hover {
     .fifa-liga-btn,
     .fifa-club-card,
     .hud-action-btn,
+    .online-chat__collapse,
     .ssf-button {
         transition: none !important;
     }
@@ -3493,19 +5013,23 @@ button.lobby-goal-chip:hover {
 }
 
 @media (max-width: 900px) {
-    .online-salas .admin-content,
-    .online-sala {
+    .online-salas .admin-content {
         grid-template-columns: 1fr;
     }
 
-    .online-salas,
-    .online-sala {
+    .online-salas {
         height: auto;
         padding-top: 52px;
     }
 
+    .online-sala {
+        height: 100dvh;
+        min-height: 100vh;
+        padding: 10px;
+    }
+
     .online-cancha {
-        min-height: 75vh;
+        min-height: 0;
     }
 
     .online-panel__roommeta {
@@ -3521,9 +5045,88 @@ button.lobby-goal-chip:hover {
         grid-template-columns: 1fr;
     }
 
+    .online-equipos--lobby {
+        flex: none;
+    }
+
+    .tactica-lobby {
+        flex: none;
+        grid-template-columns: 1fr;
+        align-items: stretch;
+    }
+
+    .lobby-tactica-shell {
+        flex: 0 0 auto;
+        height: auto;
+        grid-template-rows: auto;
+    }
+
+    .tactica-cancha-stage,
+    .lobby-replay-slot {
+        container-type: normal;
+        display: block;
+        width: 100%;
+        height: auto;
+        min-height: 0;
+    }
+
+    .lobby-tactica-shell[data-vista="replay"] .lobby-replay-slot .spec-replay {
+        width: 100%;
+        min-width: 0;
+        min-height: 0;
+        height: auto;
+        aspect-ratio: 2 / 1;
+    }
+
+    .lobby-tactica-shell[data-vista="replay"] .lobby-replay-slot .spec-replay__stage {
+        width: 100%;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        aspect-ratio: 2 / 1;
+    }
+
+    .lobby-tactica-shell[data-vista="formacion"] .lobby-replay-slot,
+    .lobby-tactica-shell[data-vista="replay"] .tactica-cancha-stage {
+        height: 0;
+        max-height: 0;
+        overflow: hidden;
+    }
+
+    .tactica-cancha {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 2 / 1;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .tactica-banco {
+        height: auto;
+    }
+
+    .tactica-banco__lista {
+        flex-direction: row;
+        flex-wrap: wrap;
+        max-height: 140px;
+    }
+
+    .tactica-token--bench {
+        width: auto;
+    }
+
     .online-chat.panel-card {
-        margin-top: 0;
-        height: 260px;
+        right: 8px;
+        left: 8px;
+        bottom: 8px;
+        width: auto;
+        height: min(280px, 48vh);
+    }
+
+    .chat-preview-feed {
+        right: 8px;
+        bottom: 8px;
+        max-width: calc(100% - 16px);
     }
 
     .chat-recomendacion__img {
@@ -3532,6 +5135,128 @@ button.lobby-goal-chip:hover {
 }
 
 @media (max-width: 600px) {
+    .online-panel--tabs {
+        padding: 0 12px 12px;
+    }
+
+    .online-panel__code {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 100%;
+    }
+
+    .online-panel__clave-label {
+        display: none;
+    }
+
+    .tactica-cancha-stage {
+        padding: 0 2px;
+    }
+
+    .tactica-pitch-center-top {
+        top: auto;
+        bottom: 8px;
+    }
+
+    .tactica-replay-switch {
+        padding: 3px 8px;
+        font-size: .61rem;
+    }
+
+    .spec-replay__hud-top {
+        top: 6px;
+        left: 6px;
+        right: 6px;
+        gap: 4px;
+    }
+
+    .spec-replay__overlay {
+        padding: 3px 7px;
+    }
+
+    .spec-replay__overlay-text {
+        font-size: .62rem;
+    }
+
+    .spec-replay__formbtn {
+        padding: 4px 8px;
+        font-size: .62rem;
+    }
+
+    .spec-replay__stage-expand {
+        padding: 4px 7px;
+        font-size: .64rem;
+    }
+
+    .spec-replay__controls {
+        bottom: 6px;
+        padding: 4px;
+        gap: 4px;
+    }
+
+    .spec-replay__nav,
+    .spec-replay__playbtn {
+        padding: 4px 8px;
+        font-size: .62rem;
+    }
+
+    .tactica-pitch-corner {
+        top: 6px;
+        gap: 4px;
+        max-width: calc(50% - 10px);
+        flex-wrap: wrap;
+    }
+
+    .tactica-pitch-corner--red {
+        left: 6px;
+    }
+
+    .tactica-pitch-corner--blue {
+        right: 6px;
+    }
+
+    .tactica-pitch-team {
+        gap: 4px;
+        max-width: 100%;
+        padding: 3px 6px;
+    }
+
+    .tactica-join-btn {
+        padding: 3px 7px;
+        font-size: .58rem;
+    }
+
+    .tactica-pitch-team__crest {
+        width: 16px;
+        height: 16px;
+    }
+
+    .tactica-pitch-team__nombre {
+        font-size: .58rem;
+    }
+
+    .tactica-token__disco {
+        width: 26px;
+        height: 26px;
+        font-size: .7rem;
+    }
+
+    .tactica-token__nombre {
+        font-size: .58rem;
+        max-width: 82px;
+    }
+
+    .broadcast-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .hud-action-btn {
+        padding: 6px 9px;
+    }
+
     .replay-overlay {
         padding: 8px 10px;
     }

@@ -16,7 +16,14 @@
     // (pasa entrando por chaula.et20.edu.ar), tryAllTransports pasa a polling
     // en vez de reintentar WebSocket para siempre sin conectar nunca.
     const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
-    const $ = id => document.getElementById(id);
+    const domCache = Object.create(null);
+    const $ = id => {
+        const cached = domCache[id];
+        if (cached && cached.isConnected) return cached;
+        const el = document.getElementById(id);
+        if (el) domCache[id] = el;
+        return el;
+    };
 
     const CLAVE_NOMBRE = 'lachaula_nombre';
     const CLAVE_AVATAR = 'lachaula_avatar';
@@ -68,6 +75,12 @@
         bits: 0,
         panelVisible: true,
         tabActiva: 'sala',
+        chat: window.ChatEstadoOnline ? window.ChatEstadoOnline.crearEstadoChat() : {
+            abierto: false,
+            porAtajo: false,
+            sinLeer: 0,
+            tieneRecomendacion: false
+        },
         cartelTimeout: null,
         estadiosClubes: [],
         mapasBase: [],
@@ -111,7 +124,8 @@
             clips: new Map(),
             cargandoIndices: new Set(),
             idleClave: ''
-        }
+        },
+        lobbyVistaPostPartido: 'formacion'
     };
     estado.zoomNivel = leerNumeroGuardado(CLAVE_ZOOM, 0, 0, 7);
     estado.extrapolacion = leerNumeroGuardado(CLAVE_EXTRAPOLACION, 0, 0, MAX_EXTRAPOLACION);
@@ -126,10 +140,6 @@
     const dibujanteSpecReplay = specReplayCanvas ? DibujoOnline.crearDibujante(specReplayCanvas) : null;
     const preview = $('previewMapa');
     const dibujantePreview = DibujoOnline.crearDibujante(preview);
-    const previewPrev = $('previewMapaPrev');
-    const dibujantePreviewPrev = previewPrev ? DibujoOnline.crearDibujante(previewPrev) : null;
-    const previewNext = $('previewMapaNext');
-    const dibujantePreviewNext = previewNext ? DibujoOnline.crearDibujante(previewNext) : null;
 
     /* ========================= */
     /* UTILIDADES                */
@@ -143,6 +153,8 @@
     }
 
     function actualizarEstadoBody() {
+        const panelAbierto = !!(estado.salaId && estado.panelVisible && !(estado.replay && estado.replay.esHighlightPostPartido));
+        document.body.classList.toggle('online--panel-abierto', panelAbierto);
         document.body.dataset.replay = estado.replay ? '1' : '0';
         document.body.dataset.slowmo = (estado.replay && estado.replay.enCamaraLenta) ? '1' : '0';
         if (!estado.salaId) {
@@ -202,13 +214,26 @@
     /* AVATAR (número / emoji)   */
     /* ========================= */
 
+    const GRAPHEME_SEGMENTER = (window.Intl && Intl.Segmenter)
+        ? new Intl.Segmenter('es', { granularity: 'grapheme' })
+        : null;
+
     // Hasta 2 caracteres; un emoji compuesto cuenta como uno. El servidor vuelve a validar.
     function recortarAvatar(valor) {
         const texto = String(valor || '').replace(/\s/g, '');
-        const partes = window.Intl && Intl.Segmenter
-            ? Array.from(new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(texto), parte => parte.segment)
-            : Array.from(texto);
-        return partes.slice(0, 2).join('');
+        if (!texto) return '';
+        if (texto.length <= 2 && /^[\x20-\x7e]*$/.test(texto)) return texto;
+        if (GRAPHEME_SEGMENTER) {
+            let out = '';
+            let count = 0;
+            for (const parte of GRAPHEME_SEGMENTER.segment(texto)) {
+                out += parte.segment;
+                count += 1;
+                if (count >= 2) break;
+            }
+            return out;
+        }
+        return Array.from(texto).slice(0, 2).join('');
     }
 
     function avatarGuardado() {
@@ -514,7 +539,7 @@
     socket.on('disconnect', () => actualizarConexion('● Sin conexión, reintentando…', 'online-conexion--mal'));
 
     setInterval(() => {
-        if (!socket.connected) return;
+        if (!socket.connected || document.hidden) return;
         if (estado.salaId && estado.p2p && estado.p2p.enSala) {
             refrescarIndicadorConexion();
             return;
@@ -719,15 +744,22 @@
         window.scrollTo(0, 0);
         if (!respuesta.reconectado) {
             $('chatMensajes').textContent = '';
+            if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
+            if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
             limpiarNotificaciones();
             if (motorPartido) motorPartido.reiniciarTodo();
         }
+        const conexionEl = $('estadoConexion');
+        const conexionSlot = $('hudConexionSlot');
+        if (conexionEl && conexionSlot) conexionSlot.appendChild(conexionEl);
         cambiarTab('sala');
         actualizarSala(respuesta.sala);
         const p = respuesta.sala.partido;
         const estoyEnJuego = !!(p && (!p.practica || (Array.isArray(p.practicaParticipantes) && p.practicaParticipantes.includes(respuesta.tuId))));
         mostrarPanel(!estoyEnJuego);
+        sincronizarUiChat();
         actualizarEstadoBody();
+        programarBucle();
     }
 
     function volverALista(motivo) {
@@ -739,6 +771,10 @@
         estado.tuId = null;
         estado.token = null;
         estado.sala = null;
+        salaCacheSource = null;
+        datosJugadoresMap.clear();
+        equiposJugadoresMap.clear();
+        numerosJugadoresMap.clear();
         estado.claveOculta = true;
         estado.mapaPreviewLocalId = null;
         estado.recomendacionesDescartadas.clear();
@@ -750,7 +786,18 @@
         limpiarSpecReplay();
         reiniciarRed();
         soltarTeclas();
+        limpiarDragTactica();
         limpiarNotificaciones();
+        const conexionEl = $('estadoConexion');
+        if (conexionEl && conexionEl.parentElement !== document.body) {
+            document.body.insertBefore(conexionEl, document.body.firstChild);
+        }
+        cerrarMenuFormacion();
+        ocultarStatsJugador();
+        estado.lobbyVistaPostPartido = 'formacion';
+        if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
+        if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
+        sincronizarUiChat();
         history.replaceState(null, '', window.location.pathname);
         $('vistaSala').hidden = true;
         $('vistaSalas').hidden = false;
@@ -761,10 +808,13 @@
         pedirSalas();
     }
 
-    $('salirSala').addEventListener('click', async () => {
+    async function salirDeSalaActual() {
         await pedir('sala:salir');
         volverALista();
-    });
+    }
+
+    $('salirSala').addEventListener('click', salirDeSalaActual);
+    if ($('panelBtnSalir')) $('panelBtnSalir').addEventListener('click', salirDeSalaActual);
 
     window.addEventListener('pagehide', () => {
         if (estado.salaId) socket.emit('sala:salir', {});
@@ -823,7 +873,11 @@
 
     function actualizarSala(sala) {
         const mapaAnterior = estado.sala && estado.sala.mapa.id;
+        const mapaAnchoAnterior = estado.sala && estado.sala.mapa && estado.sala.mapa.width;
+        const mapaAltoAnterior = estado.sala && estado.sala.mapa && estado.sala.mapa.height;
         estado.sala = sala;
+        refrescarCachesSala(sala);
+        programarBucle();
 
         if (p2p && estado.tuId) {
             p2p.sincronizarSala(sala, estado.tuId);
@@ -858,7 +912,12 @@
         if (mapaAnterior && mapaAnterior !== sala.config.mapaId) {
             estado.mapaPreviewLocalId = null;
         }
-        if (mapaAnterior !== sala.mapa.id || canvas.width !== anchoCanvasObjetivo(sala.mapa)) {
+        if (
+            mapaAnterior !== sala.mapa.id
+            || mapaAnchoAnterior !== sala.mapa.width
+            || mapaAltoAnterior !== sala.mapa.height
+            || canvas.width !== anchoCanvasObjetivo(sala.mapa)
+        ) {
             ajustarCanvas(sala.mapa);
             dibujante.reiniciarEfectos();
         }
@@ -888,11 +947,567 @@
         canvas.style.aspectRatio = `${mapa.width} / ${mapa.height}`;
     }
 
-    function moverJugador(jugadorId, equipo) {
-        accion('sala:mover', { jugadorId, equipo: equipo || null });
+    function moverJugador(jugadorId, equipo, formacion = null) {
+        const payload = { jugadorId, equipo: equipo || null };
+        if (formacion && (equipo === 'red' || equipo === 'blue')) {
+            payload.formacion = formacion;
+        }
+        accion('sala:mover', payload);
+    }
+
+    let tacticaDragState = null;
+    let formacionMenuAbierto = null;
+
+    function crearSvgNs(tag, attrs = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+        return el;
+    }
+
+    function puntuacionActivaSala(sala) {
+        if (!sala || (sala.config && sala.config.resumenActivo === false)) return null;
+        if (sala.partido && !sala.partido.practica && sala.partido.puntuacion) {
+            return sala.partido.puntuacion;
+        }
+        if (sala.ultimoResultado && sala.ultimoResultado.puntuacion) {
+            return sala.ultimoResultado.puntuacion;
+        }
+        return null;
+    }
+
+    function ocultarStatsJugador() {
+        const tip = $('jugadorStatsTooltip');
+        if (tip) tip.hidden = true;
+    }
+
+    function posicionarStatsTooltip(clientX, clientY) {
+        const tip = $('jugadorStatsTooltip');
+        if (!tip || tip.hidden) return;
+        const margen = 12;
+        const w = tip.offsetWidth || 294;
+        const h = tip.offsetHeight || 220;
+        let x = clientX + 16;
+        let y = clientY + 14;
+        if (x + w + margen > window.innerWidth) {
+            x = Math.max(margen, clientX - w - 16);
+        }
+        if (y + h + margen > window.innerHeight) {
+            y = Math.max(margen, window.innerHeight - h - margen);
+        }
+        tip.style.left = `${Math.round(x)}px`;
+        tip.style.top = `${Math.round(y)}px`;
+    }
+
+    function crearRadarStatsSvg(radar, colorAcento) {
+        const svg = crearSvgNs('svg', { viewBox: '0 0 116 106', class: 'jst-radar', 'aria-hidden': 'true' });
+        const cx = 58;
+        const cy = 54;
+        const R = 34;
+        const total = radar.length || 5;
+        const punto = (i, r) => {
+            const ang = -Math.PI / 2 + (i * 2 * Math.PI) / total;
+            return [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r];
+        };
+
+        [0.45, 0.75, 1].forEach(escala => {
+            const pts = radar.map((_, i) => punto(i, R * escala).map(n => n.toFixed(1)).join(',')).join(' ');
+            svg.appendChild(crearSvgNs('polygon', {
+                points: pts,
+                fill: 'none',
+                stroke: 'rgba(255,255,255,0.12)',
+                'stroke-width': 1
+            }));
+        });
+
+        const abbrs = ['OF', 'CR', 'AR', 'DF', 'IM'];
+        radar.forEach((item, i) => {
+            const [ex, ey] = punto(i, R);
+            svg.appendChild(crearSvgNs('line', {
+                x1: cx, y1: cy,
+                x2: ex.toFixed(1), y2: ey.toFixed(1),
+                stroke: 'rgba(255,255,255,0.1)',
+                'stroke-width': 1
+            }));
+            const [lx, ly] = punto(i, R + 11);
+            const txt = crearSvgNs('text', {
+                x: lx.toFixed(1),
+                y: (ly + 3).toFixed(1),
+                'text-anchor': 'middle',
+                fill: '#94a3b8',
+                'font-size': '7.5',
+                'font-weight': '700'
+            });
+            txt.textContent = abbrs[i] || item.eje.slice(0, 2).toUpperCase();
+            svg.appendChild(txt);
+        });
+
+        const dataPts = radar.map((item, i) => {
+            const r = Math.max(0.08, item.valor) * R;
+            return punto(i, r).map(n => n.toFixed(1)).join(',');
+        }).join(' ');
+        svg.appendChild(crearSvgNs('polygon', {
+            points: dataPts,
+            fill: colorAcento,
+            'fill-opacity': '0.3',
+            stroke: colorAcento,
+            'stroke-width': 1.8
+        }));
+
+        radar.forEach((item, i) => {
+            const [px, py] = punto(i, Math.max(0.08, item.valor) * R);
+            svg.appendChild(crearSvgNs('circle', {
+                cx: px.toFixed(1),
+                cy: py.toFixed(1),
+                r: 2.3,
+                fill: '#ffffff'
+            }));
+        });
+        return svg;
+    }
+
+    function mostrarStatsJugador(jugador, equipo, evento) {
+        if (!jugador || tacticaDragState || (evento && evento.pointerType === 'touch')) return;
+        const tip = $('jugadorStatsTooltip');
+        const Formacion = window.FormacionOnline;
+        if (!tip || !Formacion || typeof Formacion.construirResumenStatsJugador !== 'function') return;
+
+        const sala = estado.sala;
+        const puntuacion = puntuacionActivaSala(sala);
+        const resumen = Formacion.construirResumenStatsJugador(jugador.id, jugador.nombre, equipo, puntuacion);
+        const colores = coloresEquiposSala(sala);
+        const colorAcento = equipo === 'blue' ? colores.blue : (equipo === 'red' ? colores.red : '#ec4899');
+        const subEquipo = equipo === 'red' || equipo === 'blue'
+            ? nombreEquipoSala(equipo, sala)
+            : 'Banco de suplentes';
+
+        tip.textContent = '';
+
+        const head = crearElemento('div', 'jst-head');
+        const identidad = crearElemento('div', 'jst-identidad');
+        const nombreRow = crearElemento('div', 'jst-nombre-row');
+        nombreRow.appendChild(crearElemento('span', 'jst-nombre', jugador.nombre || 'Jugador'));
+        if (resumen.esMvp) {
+            nombreRow.appendChild(crearElemento('span', 'jst-mvp', '★ MVP'));
+        }
+        identidad.append(nombreRow, crearElemento('span', 'jst-sub', subEquipo));
+
+        const ringWrap = crearElemento('div', 'jst-ring');
+        const ringSvg = crearSvgNs('svg', { viewBox: '0 0 44 44', 'aria-hidden': 'true' });
+        const radio = 18;
+        const perimetro = 2 * Math.PI * radio;
+        ringSvg.appendChild(crearSvgNs('circle', {
+            cx: 22, cy: 22, r: radio,
+            fill: 'none', stroke: 'rgba(255,255,255,0.1)', 'stroke-width': 3.5
+        }));
+        ringSvg.appendChild(crearSvgNs('circle', {
+            cx: 22, cy: 22, r: radio,
+            fill: 'none',
+            stroke: resumen.esMvp ? '#fbbf24' : colorAcento,
+            'stroke-width': 3.5,
+            'stroke-linecap': 'round',
+            'stroke-dasharray': perimetro.toFixed(1),
+            'stroke-dashoffset': (perimetro * (1 - resumen.progresoPuntos)).toFixed(1)
+        }));
+        ringWrap.append(
+            ringSvg,
+            crearElemento('span', 'jst-ring__val', String(resumen.stats.puntos)),
+            crearElemento('span', 'jst-ring__lbl', 'PTS')
+        );
+        head.append(identidad, ringWrap);
+        tip.appendChild(head);
+
+        const charts = crearElemento('div', 'jst-charts');
+        charts.appendChild(crearRadarStatsSvg(resumen.radar, resumen.esMvp ? '#fbbf24' : colorAcento));
+
+        const barras = crearElemento('div', 'jst-barras');
+        resumen.barras.forEach(b => {
+            const row = crearElemento('div', 'jst-bar-row');
+            const track = crearElemento('div', 'jst-bar-track');
+            const fill = crearElemento('div', 'jst-bar-fill');
+            fill.style.width = `${Math.round(b.ratio * 100)}%`;
+            if (b.valor > 0) {
+                fill.style.background = `linear-gradient(90deg, ${colorAcento}, #fbbf24)`;
+            }
+            track.appendChild(fill);
+            row.append(
+                crearElemento('span', 'jst-bar-lbl', b.etiqueta),
+                track,
+                crearElemento('span', 'jst-bar-val', String(b.valor))
+            );
+            barras.appendChild(row);
+        });
+        charts.appendChild(barras);
+        tip.appendChild(charts);
+
+        if (!resumen.tieneDatos) {
+            tip.appendChild(crearElemento('p', 'jst-empty', 'Sin estadísticas registradas aún.'));
+        }
+
+        tip.hidden = false;
+        posicionarStatsTooltip(evento.clientX || 0, evento.clientY || 0);
+    }
+
+    function limpiarPreviewFormacionEnCancha() {
+        const cont = $('tacticaPreviewDots');
+        if (cont) cont.textContent = '';
+    }
+
+    function mostrarPreviewFormacionEnCancha(equipo, formacionId, cantidad) {
+        const cont = $('tacticaPreviewDots');
+        const Formacion = window.FormacionOnline;
+        if (!cont || !Formacion) return;
+        cont.textContent = '';
+        const posiciones = Formacion.aplicarFormacionEquipo(equipo, formacionId, cantidad);
+        posiciones.forEach(pos => {
+            if (!pos) return;
+            const dot = crearElemento('span', 'tactica-preview-dot');
+            dot.style.left = `${(pos.x * 100).toFixed(2)}%`;
+            dot.style.top = `${(pos.y * 100).toFixed(2)}%`;
+            cont.appendChild(dot);
+        });
+    }
+
+    function crearSvgPreviewFormacion(equipo, formacionId, cantidad, club) {
+        const svg = crearSvgNs('svg', { viewBox: '0 0 100 60', class: 'tactica-formacion-preview', 'aria-hidden': 'true' });
+        const esAzul = equipo === 'blue';
+        // Fondo mitad de cancha + líneas blancas sutiles
+        svg.appendChild(crearSvgNs('rect', {
+            x: 3, y: 3, width: 94, height: 54, rx: 3,
+            fill: 'none', stroke: 'rgba(255,255,255,0.34)', 'stroke-width': 1.4
+        }));
+        svg.appendChild(crearSvgNs('rect', {
+            x: esAzul ? 77 : 3, y: 16, width: 20, height: 28,
+            fill: 'none', stroke: 'rgba(255,255,255,0.28)', 'stroke-width': 1.2
+        }));
+        svg.appendChild(crearSvgNs('line', {
+            x1: esAzul ? 3 : 97, y1: 3, x2: esAzul ? 3 : 97, y2: 57,
+            stroke: 'rgba(255,255,255,0.4)', 'stroke-width': 1.4
+        }));
+
+        const Formacion = window.FormacionOnline;
+        const posiciones = Formacion ? Formacion.aplicarFormacionEquipo(equipo, formacionId, cantidad) : [];
+        const colorDot = (club && club.primario) || (esAzul ? '#38bdf8' : '#f43f5e');
+        posiciones.forEach(pos => {
+            if (!pos) return;
+            const xNorm = esAzul ? ((pos.x - 0.5) / 0.5) : (pos.x / 0.5);
+            const px = Math.max(8, Math.min(92, 5 + xNorm * 90));
+            const py = Math.max(8, Math.min(52, 4 + pos.y * 52));
+            svg.appendChild(crearSvgNs('circle', {
+                cx: px.toFixed(1),
+                cy: py.toFixed(1),
+                r: cantidad >= 9 ? 3.3 : 4.2,
+                fill: colorDot,
+                stroke: '#ffffff',
+                'stroke-width': 1.1
+            }));
+        });
+        return svg;
+    }
+
+    function cerrarMenuFormacion() {
+        formacionMenuAbierto = null;
+        limpiarPreviewFormacionEnCancha();
+        ['red', 'blue'].forEach(eq => {
+            const btn = $(eq === 'blue' ? 'btnFormacionAzul' : 'btnFormacionRojo');
+            const menu = $(eq === 'blue' ? 'menuFormacionAzul' : 'menuFormacionRojo');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+            if (menu) menu.hidden = true;
+        });
+    }
+
+    function limpiarDragTactica() {
+        document.querySelectorAll('.tactica-token--swap-target').forEach(el => {
+            el.classList.remove('tactica-token--swap-target');
+        });
+        if (!tacticaDragState) return;
+        const { ghost, tokenEl } = tacticaDragState;
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        if (tokenEl) tokenEl.classList.remove('tactica-token--dragging');
+        const cancha = $('tacticaCancha');
+        const banco = $('tacticaBanco');
+        if (cancha) cancha.classList.remove('tactica-cancha--drop-red', 'tactica-cancha--drop-blue');
+        if (banco) banco.classList.remove('tactica-banco--drop');
+        tacticaDragState = null;
+    }
+
+    function crearTokenTactica(jugador, { equipo, club, numero, puedeArrastrar, sala, esBanco = false, esMvp = false }) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tactica-token';
+        if (esBanco) btn.classList.add('tactica-token--bench');
+        if (jugador.id === estado.tuId) btn.classList.add('tactica-token--vos');
+        if (jugador.desconectado) btn.classList.add('tactica-token--desconectado');
+        if (puedeArrastrar) btn.classList.add('tactica-token--draggable');
+        if (esMvp) btn.classList.add('tactica-token--mvp');
+        btn.dataset.jugadorId = jugador.id;
+        btn.dataset.equipo = equipo || '';
+
+        const prefijo = jugador.admin ? '★ ' : '';
+        const sufijo = jugador.id === estado.tuId ? ' (vos)' : '';
+        btn.setAttribute('aria-label', `${jugador.nombre}${esMvp ? ' MVP' : ''}${esBanco ? ' (en el banco)' : ''}`);
+
+        const disco = crearElemento('span', 'tactica-token__disco');
+        const dorsal = jugador.avatar || numero || '';
+        disco.textContent = dorsal;
+        if (club) {
+            disco.style.background = estiloCamisetaClub(club);
+            const txtColor = club.texto || '#ffffff';
+            disco.style.color = txtColor;
+            if (txtColor !== '#ffffff') disco.style.textShadow = 'none';
+            disco.style.borderColor = club.acento || '#0f172a';
+        } else {
+            disco.style.background = '#334155';
+            disco.style.color = '#f8fafc';
+            disco.style.borderColor = '#64748b';
+        }
+
+        const etiqueta = crearElemento('span', 'tactica-token__nombre', `${prefijo}${jugador.nombre}${sufijo}`);
+        btn.append(disco, etiqueta);
+        if (esMvp) {
+            btn.appendChild(crearElemento('span', 'tactica-token__mvp', '★ MVP'));
+        }
+
+        btn.addEventListener('pointerenter', evento => mostrarStatsJugador(jugador, equipo, evento));
+        btn.addEventListener('pointermove', evento => {
+            if (!tacticaDragState) posicionarStatsTooltip(evento.clientX, evento.clientY);
+        });
+        btn.addEventListener('pointerleave', () => ocultarStatsJugador());
+
+        if (puedeArrastrar) {
+            btn.addEventListener('pointerdown', evento => {
+                if (evento.button && evento.button !== 0) return;
+                if (!estado.sala || (estado.sala.config && estado.sala.config.modoFormacionBeta === false)) return;
+                evento.preventDefault();
+                ocultarStatsJugador();
+                limpiarDragTactica();
+
+                const ghost = document.createElement('div');
+                ghost.className = 'tactica-drag-ghost';
+                ghost.append(disco.cloneNode(true), etiqueta.cloneNode(true));
+                ghost.style.left = `${evento.clientX}px`;
+                ghost.style.top = `${evento.clientY}px`;
+                document.body.appendChild(ghost);
+                btn.classList.add('tactica-token--dragging');
+
+                tacticaDragState = {
+                    pointerId: evento.pointerId,
+                    jugadorId: jugador.id,
+                    origenEquipo: equipo || null,
+                    tokenEl: btn,
+                    ghost,
+                    startX: evento.clientX,
+                    startY: evento.clientY,
+                    moved: false,
+                    targetEquipo: equipo || null,
+                    targetPos: null,
+                    swapTargetId: null
+                };
+            });
+        }
+
+        return btn;
+    }
+
+    function dibujarTactica(sala) {
+        const contTokens = $('tacticaTokens');
+        const contBanco = $('tacticaBancoLista');
+        if (!contTokens || !contBanco) return;
+
+        const admin = soyAdmin();
+        const yo = sala.jugadores.find(j => j.id === estado.tuId);
+        const bloqueado = !!(sala.config && sala.config.equiposBloqueados);
+        const { clubRed, clubBlue } = obtenerClubesSala(sala);
+        const puntuacion = puntuacionActivaSala(sala);
+        const mvpId = puntuacion && puntuacion.mvpId && Number(puntuacion.mvpPuntos) > 0
+            ? puntuacion.mvpId
+            : null;
+
+        const rojos = sala.jugadores.filter(j => j.equipo === 'red');
+        const azules = sala.jugadores.filter(j => j.equipo === 'blue');
+        const suplentes = sala.jugadores.filter(j => j.equipo !== 'red' && j.equipo !== 'blue');
+
+        if ($('tacticaCuentaRojo')) {
+            $('tacticaCuentaRojo').textContent = sala.maxPorEquipo ? `${rojos.length}/${sala.maxPorEquipo}` : String(rojos.length);
+        }
+        if ($('tacticaCuentaAzul')) {
+            $('tacticaCuentaAzul').textContent = sala.maxPorEquipo ? `${azules.length}/${sala.maxPorEquipo}` : String(azules.length);
+        }
+        if ($('tacticaCuentaBanco')) {
+            $('tacticaCuentaBanco').textContent = String(suplentes.length);
+        }
+
+        const miEquipo = yo && (yo.equipo === 'red' || yo.equipo === 'blue') ? yo.equipo : null;
+        const Formacion = window.FormacionOnline;
+        const renderizarMenuFormacion = (equipo, cantidad, club) => {
+            const btn = $(equipo === 'blue' ? 'btnFormacionAzul' : 'btnFormacionRojo');
+            const menu = $(equipo === 'blue' ? 'menuFormacionAzul' : 'menuFormacionRojo');
+            if (!btn || !menu) return;
+
+            const puedeEditarEquipo = (miEquipo === equipo) || (admin && !miEquipo);
+            const habilitado = puedeEditarEquipo && cantidad > 0;
+            btn.disabled = !habilitado;
+            btn.title = !puedeEditarEquipo
+                ? 'Solo podés cambiar la formación de tu propio equipo'
+                : (cantidad > 0 ? `Elegir formación básica (${cantidad} jugadores)` : 'Sumá jugadores al equipo');
+
+            if (!habilitado && formacionMenuAbierto === equipo) {
+                formacionMenuAbierto = null;
+                limpiarPreviewFormacionEnCancha();
+            }
+
+            menu.textContent = '';
+            if (habilitado && Formacion && typeof Formacion.obtenerFormacionesParaCantidad === 'function') {
+                menu.appendChild(crearElemento('div', 'tactica-formacion-menu__head', `Formaciones (${cantidad})`));
+                const opciones = Formacion.obtenerFormacionesParaCantidad(cantidad);
+                opciones.forEach(preset => {
+                    const op = crearElemento('button', 'tactica-formacion-opcion');
+                    op.type = 'button';
+                    op.setAttribute('role', 'menuitem');
+
+                    const miniSvg = crearSvgPreviewFormacion(equipo, preset.id, cantidad, club);
+                    const info = crearElemento('span', 'tactica-formacion-info');
+                    info.appendChild(crearElemento('strong', '', preset.etiqueta));
+                    if (preset.nombre && preset.nombre !== preset.etiqueta) {
+                        info.appendChild(crearElemento('span', '', preset.nombre));
+                    }
+                    op.append(miniSvg, info);
+
+                    op.addEventListener('pointerenter', () => mostrarPreviewFormacionEnCancha(equipo, preset.id, cantidad));
+                    op.addEventListener('focus', () => mostrarPreviewFormacionEnCancha(equipo, preset.id, cantidad));
+                    op.addEventListener('pointerleave', () => limpiarPreviewFormacionEnCancha());
+                    op.addEventListener('blur', () => limpiarPreviewFormacionEnCancha());
+                    op.addEventListener('click', evento => {
+                        evento.stopPropagation();
+                        accion('sala:aplicarFormacion', { equipo, formacionId: preset.id });
+                        cerrarMenuFormacion();
+                    });
+                    menu.appendChild(op);
+                });
+
+                const resetOp = crearElemento('button', 'tactica-formacion-opcion tactica-formacion-opcion--reset', 'Restablecer orden');
+                resetOp.type = 'button';
+                resetOp.setAttribute('role', 'menuitem');
+                resetOp.addEventListener('pointerenter', () => limpiarPreviewFormacionEnCancha());
+                resetOp.addEventListener('click', evento => {
+                    evento.stopPropagation();
+                    accion('sala:resetFormacion', { equipo });
+                    cerrarMenuFormacion();
+                });
+                menu.appendChild(resetOp);
+            }
+
+            const abierto = habilitado && formacionMenuAbierto === equipo;
+            menu.hidden = !abierto;
+            btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+        };
+
+        renderizarMenuFormacion('red', rojos.length, clubRed);
+        renderizarMenuFormacion('blue', azules.length, clubBlue);
+
+        document.querySelectorAll('[data-tactica-unirme]').forEach(btn => {
+            const eq = btn.dataset.tacticaUnirme || '';
+            const puede = yo && (yo.equipo || '') !== eq && (admin || !bloqueado);
+            btn.hidden = !puede;
+        });
+
+        contTokens.textContent = '';
+        contBanco.textContent = '';
+        const agregarEnCancha = (lista, equipo, club) => {
+            lista.forEach((jugador, idx) => {
+                const rawPos = jugador.formacion
+                    || (Formacion ? Formacion.posicionFormacionPorDefecto(equipo, idx) : { x: equipo === 'blue' ? 0.72 : 0.28, y: 0.5 });
+                const pos = Formacion ? (Formacion.clampFormacionEquipo(rawPos, equipo) || rawPos) : rawPos;
+                const puedeArrastrar = (jugador.id === estado.tuId) || (miEquipo === equipo) || (admin && !miEquipo);
+                const token = crearTokenTactica(jugador, {
+                    equipo,
+                    club,
+                    numero: String(idx + 1),
+                    puedeArrastrar,
+                    sala,
+                    esBanco: false,
+                    esMvp: !!(mvpId && jugador.id === mvpId)
+                });
+                token.style.left = `${(pos.x * 100).toFixed(2)}%`;
+                token.style.top = `${(pos.y * 100).toFixed(2)}%`;
+                contTokens.appendChild(token);
+            });
+        };
+
+        agregarEnCancha(rojos, 'red', clubRed);
+        agregarEnCancha(azules, 'blue', clubBlue);
+
+        if (!suplentes.length) {
+            contBanco.appendChild(crearElemento('span', 'tactica-banco__vacio', 'Sin jugadores en el banco.'));
+        } else {
+            suplentes.forEach((jugador, idx) => {
+                const puedeArrastrar = admin || (jugador.id === estado.tuId && !bloqueado);
+                const token = crearTokenTactica(jugador, {
+                    equipo: null,
+                    club: null,
+                    numero: String(idx + 1),
+                    puedeArrastrar,
+                    sala,
+                    esBanco: true,
+                    esMvp: !!(mvpId && jugador.id === mvpId)
+                });
+                contBanco.appendChild(token);
+            });
+        }
+    }
+
+    function sincronizarShellTacticaYReplay(sala) {
+        const tacticaActiva = !(sala && sala.config && sala.config.modoFormacionBeta === false);
+        const listaBox = $('equiposListaLobby');
+        const tacticaLobby = $('tacticaLobby');
+        const shell = $('lobbyTacticaShell');
+        const replayBox = $('specReplayBox');
+        const replaySlot = $('lobbyReplaySlot');
+        const specCol = document.querySelector('.online-equipo--spec');
+        const btnVolver = $('btnVolverFormaciones');
+        const btnVerRep = $('btnVerRepeticionesLobby');
+
+        if (listaBox) listaBox.hidden = tacticaActiva;
+        if (tacticaLobby) tacticaLobby.hidden = !tacticaActiva;
+        if (shell) shell.hidden = !tacticaActiva;
+
+        if (replayBox && replaySlot && specCol) {
+            if (tacticaActiva) {
+                if (replayBox.parentElement !== replaySlot) {
+                    replaySlot.appendChild(replayBox);
+                }
+            } else if (replayBox.parentElement !== specCol) {
+                specCol.insertBefore(replayBox, specCol.firstChild);
+            }
+        }
+
+        const total = estado.specReplay.goles ? estado.specReplay.goles.length : 0;
+        const tieneReplays = !!(sala && !sala.partido && estado.specReplay.abierto && total > 0);
+        if (!tieneReplays) {
+            estado.lobbyVistaPostPartido = 'formacion';
+        }
+
+        const vista = (tacticaActiva && tieneReplays && estado.lobbyVistaPostPartido === 'replay')
+            ? 'replay'
+            : 'formacion';
+
+        if (shell) shell.dataset.vista = vista;
+        if (replaySlot) replaySlot.setAttribute('aria-hidden', vista === 'replay' ? 'false' : 'true');
+        if (btnVolver) btnVolver.hidden = !(tacticaActiva && tieneReplays);
+        if (btnVerRep) {
+            btnVerRep.hidden = !(tacticaActiva && tieneReplays);
+            if (tieneReplays) btnVerRep.textContent = `▶ Ver repeticiones (${total})`;
+        }
     }
 
     function dibujarEquipos(sala) {
+        const tacticaActiva = !(sala && sala.config && sala.config.modoFormacionBeta === false);
+        sincronizarShellTacticaYReplay(sala);
+
+        if (tacticaActiva) {
+            dibujarTactica(sala);
+            return;
+        }
+
         const admin = soyAdmin();
         const yo = sala.jugadores.find(jugador => jugador.id === estado.tuId);
         const columnas = ['red', '', 'blue'];
@@ -910,6 +1525,9 @@
                 if (jugador.desconectado) item.classList.add('online-jugador--desconectado');
                 item.dataset.id = jugador.id;
                 item.draggable = admin;
+                item.addEventListener('pointerenter', evento => mostrarStatsJugador(jugador, equipo || null, evento));
+                item.addEventListener('pointermove', evento => posicionarStatsTooltip(evento.clientX, evento.clientY));
+                item.addEventListener('pointerleave', () => ocultarStatsJugador());
                 const etiquetaAvatar = jugador.avatar ? `[${jugador.avatar}] ` : '';
                 const nombre = crearElemento('span', 'online-jugador__nombre');
                 nombre.textContent = `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}${jugador.id === estado.tuId ? ' (vos)' : ''}`;
@@ -978,11 +1596,11 @@
         });
     }
 
-    function dibujarTamanosJugadores(sala, admin, enPartido, esHbs) {
+    function dibujarTamanosJugadores(sala, admin, enPartido) {
         const cont = $('tamanosJugadores');
         if (!cont) return;
         const lista = sala.tamanos || (window.ClubesLaChaula ? window.ClubesLaChaula.TAMANOS_JUGADORES : []);
-        const actual = sala.config.tamano || '3v3';
+        const actual = sala.config.tamano || '5v5';
         cont.textContent = '';
         lista.forEach(t => {
             const btn = crearElemento('button', 'tamano-pill', t.etiqueta);
@@ -990,9 +1608,9 @@
             const activo = t.id === actual;
             btn.classList.toggle('tamano-pill--activo', activo);
             btn.setAttribute('aria-pressed', String(activo));
-            btn.setAttribute('aria-label', `Tamaño de estadio ${t.nombre}`);
-            btn.title = `${t.nombre}`;
-            btn.disabled = !admin || enPartido || esHbs;
+            btn.setAttribute('aria-label', `Tamaño de estadio ${t.nombre}${t.metros ? ` (${t.metros})` : ''}`);
+            btn.title = t.metros ? `${t.nombre} · ${t.metros}` : t.nombre;
+            btn.disabled = !admin || enPartido;
             btn.addEventListener('click', () => {
                 if (t.id !== actual) estado.ruletaAnimacion = 'pulse';
                 accion('sala:config', { tamano: t.id });
@@ -1073,7 +1691,7 @@
             $('cfgClaveSala').placeholder = sala.conClave ? 'Clave activa (vacío quita)' : 'Sin contraseña';
         }
 
-        dibujarTamanosJugadores(sala, admin, bloqueadoPorPartido, esHbs);
+        dibujarTamanosJugadores(sala, admin, bloqueadoPorPartido);
         dibujarControlesPotenciadores(sala, admin, bloqueadoPorPartido, esHbs);
 
         $('btnImportarHbs').hidden = !admin;
@@ -1081,32 +1699,85 @@
 
         const mapaMostradoId = (!admin && estado.mapaPreviewLocalId) ? estado.mapaPreviewLocalId : sala.config.mapaId;
         const esClubMostrado = esEstadioDeClub(mapaMostradoId);
+        const mapa = mapaPorId(mapaMostradoId) || sala.mapa;
+        const idxClub = estado.estadiosClubes.findIndex(e => e.id === mapaMostradoId);
+        const enVistaPrevia = !admin && !!estado.mapaPreviewLocalId && estado.mapaPreviewLocalId !== sala.config.mapaId;
 
-        // En la ruleta izquierda: clubes muestran anterior/siguiente; catálogo muestra solo la elegida + botón volver.
-        // Los no-admin pueden recorrer y previsualizar cualquier estadio para recomendarlo al admin.
+        if ($('lobbyEstadioNombre')) {
+            const mapaSala = mapaPorId(sala.config.mapaId) || sala.mapa;
+            const tamObjLobby = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '5v5');
+            const nombreSalaMapa = mapaSala ? mapaSala.name : '—';
+            const textoTamLobby = tamObjLobby ? (tamObjLobby.nombre || tamObjLobby.etiqueta) : '';
+            $('lobbyEstadioNombre').textContent = textoTamLobby
+                ? `${nombreSalaMapa} · ${textoTamLobby}`
+                : nombreSalaMapa;
+        }
+
+        if ($('stadiumHeroEstado')) {
+            const estEl = $('stadiumHeroEstado');
+            estEl.textContent = enVistaPrevia ? 'Vista previa' : 'Cancha actual de la sala';
+            estEl.classList.toggle('stadium-hero-estado--actual', !enVistaPrevia);
+            estEl.classList.toggle('stadium-hero-estado--preview', enVistaPrevia);
+        }
+
+        // En la columna izquierda: lista scrolleable exclusiva de estadios de clubes; si se elige cancha del catálogo/HBS, se oculta y aparece "Volver a clubes".
         $('mapaAnterior').hidden = !esClubMostrado;
         $('mapaSiguiente').hidden = !esClubMostrado;
         $('mapaAnterior').disabled = admin ? bloqueadoPorPartido : false;
         $('mapaSiguiente').disabled = admin ? bloqueadoPorPartido : false;
+        if ($('stadiumCounter')) {
+            $('stadiumCounter').hidden = !esClubMostrado;
+            if (esClubMostrado && estado.estadiosClubes.length) {
+                $('stadiumCounter').textContent = `${Math.max(1, idxClub + 1)} / ${estado.estadiosClubes.length}`;
+            }
+        }
+        if ($('stadiumHeroBadge')) {
+            if (esClubMostrado) $('stadiumHeroBadge').textContent = 'ESTADIO DE CLUB';
+            else if (mapa && mapa.hbs) $('stadiumHeroBadge').textContent = 'HAXBALL .HBS';
+            else $('stadiumHeroBadge').textContent = 'CATÁLOGO';
+        }
         if ($('btnVolverClubes')) {
             $('btnVolverClubes').hidden = esClubMostrado || (admin && bloqueadoPorPartido);
         }
 
+        const heroCard = document.querySelector('.stadium-hero-card');
+        const clubObj = (mapa && mapa.clubId && window.ClubesLaChaula)
+            ? window.ClubesLaChaula.obtenerClub(mapa.clubId)
+            : null;
+        if (heroCard) {
+            const acento = (clubObj && clubObj.primario) || '#ec4899';
+            heroCard.style.setProperty('--stadium-accent', acento);
+            heroCard.classList.toggle('stadium-hero-card--vista-previa', enVistaPrevia);
+        }
+        if ($('stadiumHeroCrest') && $('stadiumHeroIcon')) {
+            if (clubObj) {
+                aplicarEscudoImg($('stadiumHeroCrest'), clubObj);
+                $('stadiumHeroCrest').alt = clubObj.nombre || '';
+                $('stadiumHeroCrest').hidden = false;
+                $('stadiumHeroIcon').setAttribute('hidden', '');
+            } else {
+                $('stadiumHeroCrest').hidden = true;
+                $('stadiumHeroIcon').removeAttribute('hidden');
+            }
+        }
+
+        dibujarListaEstadiosClubes(mapaMostradoId, esClubMostrado, admin, bloqueadoPorPartido, sala.config.mapaId);
+
         document.querySelectorAll('.online-miniatura').forEach(boton => {
             const elegida = boton.dataset.mapa === mapaMostradoId;
+            const enUsoSala = boton.dataset.mapa === sala.config.mapaId;
             boton.classList.toggle('online-miniatura--elegida', elegida);
+            boton.classList.toggle('online-miniatura--sala', enUsoSala);
             boton.setAttribute('aria-selected', String(elegida));
             boton.disabled = admin ? bloqueadoPorPartido : false;
         });
 
-        const mapa = mapaPorId(mapaMostradoId) || sala.mapa;
         $('nombreMapa').textContent = mapa ? mapa.name : '—';
         if ($('categoriaMapa')) {
-            const esMapaHbs = !!(mapa && mapa.hbs);
-            const tamObj = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '3v3');
-            const sufijoTam = (!esMapaHbs && tamObj) ? ` · ${tamObj.nombre}` : '';
+            const tamObj = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '5v5');
+            const sufijoTam = tamObj ? ` · ${tamObj.nombre}${tamObj.metros ? ` (${tamObj.metros})` : ''}` : '';
             if (mapa && mapa.club) $('categoriaMapa').textContent = `${mapa.club} · Estadio de club${sufijoTam}`;
-            else if (mapa && mapa.hbs) $('categoriaMapa').textContent = `${mapa.category || 'HaxBall'} · HaxBall .hbs`;
+            else if (mapa && mapa.hbs) $('categoriaMapa').textContent = `${mapa.category || 'HaxBall'} · HaxBall .hbs${sufijoTam}`;
             else $('categoriaMapa').textContent = `Cancha del catálogo${sufijoTam}`;
         }
 
@@ -1145,6 +1816,9 @@
         }
         if ($('botonPanel')) {
             $('botonPanel').classList.toggle('hud-action-btn--activo', !!estado.panelVisible);
+        }
+        if ($('panelBtnVolverJuego')) {
+            $('panelBtnVolverJuego').hidden = !enPartido;
         }
 
         actualizarBotonPelotaPractica(linea.ultima());
@@ -1261,6 +1935,8 @@
         if (tituloColRed) tituloColRed.textContent = sinTildesMayus(clubRed.nombre);
         const tituloColBlue = document.querySelector('#tituloEquipoAzul .online-equipo__nombre');
         if (tituloColBlue) tituloColBlue.textContent = sinTildesMayus(clubBlue.nombre);
+        if ($('tacticaNombreRojo')) $('tacticaNombreRojo').textContent = sinTildesMayus(clubRed.nombre);
+        if ($('tacticaNombreAzul')) $('tacticaNombreAzul').textContent = sinTildesMayus(clubBlue.nombre);
 
         if ($('tituloPuntuacionRojo')) $('tituloPuntuacionRojo').textContent = `Puntuación ${clubRed.nombre}`;
         if ($('tituloPuntuacionAzul')) $('tituloPuntuacionAzul').textContent = `Puntuación ${clubBlue.nombre}`;
@@ -1269,6 +1945,7 @@
 
         aplicarEscudoImg($('imgEscudoRojo'), clubRed);
         aplicarEscudoImg($('hudEscudoRojo'), clubRed);
+        aplicarEscudoImg($('tacticaEscudoRojo'), clubRed);
         if ($('siglaEscudoRojo')) $('siglaEscudoRojo').textContent = clubRed.sigla;
         if ($('btnEscudoRojo')) {
             $('btnEscudoRojo').disabled = !admin;
@@ -1278,6 +1955,7 @@
 
         aplicarEscudoImg($('imgEscudoAzul'), clubBlue);
         aplicarEscudoImg($('hudEscudoAzul'), clubBlue);
+        aplicarEscudoImg($('tacticaEscudoAzul'), clubBlue);
         if ($('siglaEscudoAzul')) $('siglaEscudoAzul').textContent = clubBlue.sigla;
         if ($('btnEscudoAzul')) {
             $('btnEscudoAzul').disabled = !admin;
@@ -1406,20 +2084,46 @@
     }
 
     const cacheMiniaturas = new Map();
+    const _thumbCanvas = document.createElement('canvas');
+    const _dibThumb = DibujoOnline.crearDibujante(_thumbCanvas);
+    let _thumbMime = null;
+    let _miniaturasRenderId = 0;
+
+    function detectarMimeThumb() {
+        if (_thumbMime !== null) return _thumbMime;
+        try {
+            const probe = document.createElement('canvas');
+            probe.width = 2;
+            probe.height = 2;
+            const prueba = probe.toDataURL('image/webp', 0.85);
+            _thumbMime = prueba && prueba.startsWith('data:image/webp') ? 'image/webp' : 'image/png';
+        } catch {
+            _thumbMime = 'image/png';
+        }
+        return _thumbMime;
+    }
+
+    function claveMiniaturaMapa(mapa) {
+        return `${mapa.id}|${mapa.width}|${mapa.height}|${mapa.theme || ''}|${mapa.fieldColor || ''}`;
+    }
 
     function obtenerMiniaturaMapa(mapa) {
         if (!mapa || !mapa.id) return '';
-        const enCache = cacheMiniaturas.get(mapa.id);
+        const clave = claveMiniaturaMapa(mapa);
+        const enCache = cacheMiniaturas.get(clave);
         if (enCache) return enCache;
-        const thumbCanvas = document.createElement('canvas');
-        const dibThumb = DibujoOnline.crearDibujante(thumbCanvas);
         const tw = 200;
         const th = Math.max(68, Math.round((tw * mapa.height) / Math.max(1, mapa.width)));
-        thumbCanvas.width = tw;
-        thumbCanvas.height = th;
-        dibThumb.dibujarMiniatura(mapa);
-        const src = thumbCanvas.toDataURL('image/png');
-        cacheMiniaturas.set(mapa.id, src);
+        if (_thumbCanvas.width !== tw || _thumbCanvas.height !== th) {
+            _thumbCanvas.width = tw;
+            _thumbCanvas.height = th;
+        }
+        _dibThumb.dibujarMiniatura(mapa);
+        const mime = detectarMimeThumb();
+        const src = mime === 'image/webp'
+            ? _thumbCanvas.toDataURL('image/webp', 0.85)
+            : _thumbCanvas.toDataURL('image/png');
+        cacheMiniaturas.set(clave, src);
         return src;
     }
 
@@ -1444,6 +2148,10 @@
         if (!visibles.length) {
             estado.recIndice = 0;
             card.hidden = true;
+            if (window.ChatEstadoOnline) {
+                window.ChatEstadoOnline.actualizarRecomendacionesChat(estado.chat, 0);
+                sincronizarUiChat();
+            }
             return;
         }
 
@@ -1485,13 +2193,24 @@
                 : `Cambiar estadio a "${rec.mapaNombre}"`;
         }
         card.hidden = false;
+        if (window.ChatEstadoOnline) {
+            window.ChatEstadoOnline.actualizarRecomendacionesChat(estado.chat, visibles.length);
+            sincronizarUiChat();
+        }
     }
 
-    // Miniaturas de todas las canchas de la derecha: se dibujan una vez y se cachean.
+    // Miniaturas de todas las canchas de la derecha: se dibujan en bloques asíncronos y se cachean.
     function dibujarMiniaturas() {
         const contenedor = $('miniaturas');
+        if (!contenedor) return;
+        const renderId = ++_miniaturasRenderId;
         contenedor.textContent = '';
-        estado.mapas.forEach(mapa => {
+
+        const frag = document.createDocumentFragment();
+        const pendientes = [];
+
+        for (let i = 0; i < estado.mapas.length; i += 1) {
+            const mapa = estado.mapas[i];
             const cat = grupoCategoria(mapa);
             const boton = crearElemento('button', 'online-miniatura');
             boton.type = 'button';
@@ -1502,12 +2221,42 @@
             boton.title = mapa.hbs ? `${mapa.name} (${mapa.category || 'HaxBall'})` : mapa.name;
             const img = crearElemento('img');
             img.alt = '';
-            img.src = obtenerMiniaturaMapa(mapa);
+            img.decoding = 'async';
+            img.loading = 'lazy';
+
+            const clave = claveMiniaturaMapa(mapa);
+            const cacheada = cacheMiniaturas.get(clave);
+            if (cacheada) {
+                img.src = cacheada;
+            } else {
+                pendientes.push({ img, mapa });
+            }
+
             boton.append(img, crearElemento('span', '', mapa.name));
             boton.addEventListener('click', () => elegirMapa(mapa.id));
-            contenedor.appendChild(boton);
-        });
+            frag.appendChild(boton);
+        }
+
+        contenedor.appendChild(frag);
         aplicarFiltrosMapa();
+
+        if (!pendientes.length) return;
+        let cursor = 0;
+        const CHUNK_MINIATURAS = 4;
+
+        function procesarChunkMiniaturas() {
+            if (_miniaturasRenderId !== renderId || !estado.salaId) return;
+            let hechas = 0;
+            while (cursor < pendientes.length && hechas < CHUNK_MINIATURAS) {
+                const item = pendientes[cursor++];
+                item.img.src = obtenerMiniaturaMapa(item.mapa);
+                hechas += 1;
+            }
+            if (cursor < pendientes.length) {
+                setTimeout(procesarChunkMiniaturas, 0);
+            }
+        }
+        setTimeout(procesarChunkMiniaturas, 0);
     }
 
     function elegirMapa(mapaId, animacion = 'fade') {
@@ -1543,6 +2292,27 @@
         $('btnVolverClubes').addEventListener('click', () => {
             if (estado.estadiosClubes.length) elegirMapa(estado.estadiosClubes[0].id, 'fade');
         });
+    }
+
+    // Rueda del mouse sobre el visor principal para recorrer estadios suavemente.
+    let ultimoWheelEstadioAt = 0;
+    const heroCardWheel = document.querySelector('.stadium-hero-card');
+    if (heroCardWheel) {
+        heroCardWheel.addEventListener('wheel', evento => {
+            if (!estado.panelVisible || estado.tabActiva !== 'estadios' || !estado.sala) return;
+            const admin = soyAdmin();
+            const enPartido = !!estado.sala.partido;
+            const enPractica = !!(enPartido && estado.sala.partido.practica);
+            if (admin && enPartido && !enPractica) return;
+            const mapaMostradoId = (!admin && estado.mapaPreviewLocalId) ? estado.mapaPreviewLocalId : estado.sala.config.mapaId;
+            if (!esEstadioDeClub(mapaMostradoId)) return;
+            if (Math.abs(evento.deltaY) < 4) return;
+            evento.preventDefault();
+            const ahora = performance.now();
+            if (ahora - ultimoWheelEstadioAt < 135) return;
+            ultimoWheelEstadioAt = ahora;
+            moverRuletaClubes(evento.deltaY > 0 ? 1 : -1);
+        }, { passive: false });
     }
     if ($('btnRecomendarMapa')) {
         $('btnRecomendarMapa').addEventListener('click', async () => {
@@ -1666,13 +2436,161 @@
         aplicarFiltrosMapa();
     });
 
-    function dibujarSlotPreview(canv, dib, mapa) {
-        if (!canv || !dib || !mapa) return;
-        if (canv.width !== mapa.width || canv.height !== mapa.height) {
-            canv.width = mapa.width;
-            canv.height = mapa.height;
+    let rafScrollEstadios = 0;
+    const _railMetricasScratch = [];
+
+    function actualizarProfundidadScrollEstadios() {
+        rafScrollEstadios = 0;
+        const rail = $('stadiumScrollList');
+        if (!rail || rail.hidden) return;
+        const railRect = rail.getBoundingClientRect();
+        if (railRect.height <= 0) return;
+        const centroRail = railRect.top + railRect.height / 2;
+        const mitad = Math.max(1, railRect.height / 2);
+
+        const items = rail.querySelectorAll('.stadium-rail-item');
+        _railMetricasScratch.length = 0;
+        for (let i = 0; i < items.length; i += 1) {
+            const item = items[i];
+            const r = item.getBoundingClientRect();
+            _railMetricasScratch.push({
+                item,
+                centro: r.top + r.height / 2,
+                activo: item.classList.contains('stadium-rail-item--activo')
+            });
         }
-        dib.dibujar(DibujoOnline.estadoVacio(mapa), 0, null);
+        for (let i = 0; i < _railMetricasScratch.length; i += 1) {
+            const m = _railMetricasScratch[i];
+            const dist = Math.min(1.25, Math.abs(m.centro - centroRail) / mitad);
+            const borde = Math.max(0, dist - 0.65);
+            const scale = m.activo ? 1 : (1 - borde * 0.05);
+            const opacity = m.activo ? 1 : Math.max(0.62, 1 - borde * 0.45);
+            m.item.style.transform = `scale(${scale.toFixed(3)})`;
+            m.item.style.opacity = opacity.toFixed(3);
+        }
+    }
+
+    function programarProfundidadScrollEstadios() {
+        if (rafScrollEstadios) return;
+        rafScrollEstadios = requestAnimationFrame(actualizarProfundidadScrollEstadios);
+    }
+
+    if ($('stadiumScrollList')) {
+        $('stadiumScrollList').addEventListener('scroll', programarProfundidadScrollEstadios, { passive: true });
+    }
+
+    function centrarEstadioEnRail(mapaId, suave = true) {
+        const rail = $('stadiumScrollList');
+        if (!rail || rail.hidden || !mapaId) return;
+        const items = Array.from(rail.querySelectorAll('.stadium-rail-item'));
+        const activo = items.find(el => el.dataset.estadioId === mapaId);
+        if (!activo) return;
+        const rRect = rail.getBoundingClientRect();
+        const aRect = activo.getBoundingClientRect();
+        if (rRect.height <= 0) return;
+        const deltaCenter = (aRect.top + aRect.height / 2) - (rRect.top + rRect.height / 2);
+        const targetTop = Math.max(0, rail.scrollTop + deltaCenter);
+        rail.scrollTo({
+            top: targetTop,
+            behavior: suave ? 'smooth' : 'auto'
+        });
+        programarProfundidadScrollEstadios();
+    }
+
+    function dibujarListaEstadiosClubes(mapaActivoId, esClubMostrado, admin, bloqueadoPorPartido, salaMapaId = mapaActivoId) {
+        const rail = $('stadiumScrollList');
+        if (!rail) return;
+        rail.hidden = !esClubMostrado;
+        if (!esClubMostrado) return;
+
+        const clubes = estado.estadiosClubes || [];
+        const firma = `${clubes.map(e => e.id).join(',')}|${admin ? 1 : 0}|${bloqueadoPorPartido ? 1 : 0}`;
+        const idxActivo = clubes.findIndex(e => e.id === mapaActivoId);
+
+        if (rail.dataset.firma !== firma) {
+            rail.dataset.firma = firma;
+            rail.textContent = '';
+            clubes.forEach((estadio, idx) => {
+                const club = window.ClubesLaChaula && estadio.clubId
+                    ? window.ClubesLaChaula.obtenerClub(estadio.clubId)
+                    : null;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'stadium-rail-item';
+                btn.dataset.estadioId = estadio.id;
+                btn.setAttribute('role', 'option');
+                btn.disabled = admin ? bloqueadoPorPartido : false;
+                if (club && club.primario) {
+                    btn.style.setProperty('--club-accent', club.primario);
+                }
+
+                const img = document.createElement('img');
+                img.className = 'stadium-rail-crest';
+                img.alt = '';
+                if (club) aplicarEscudoImg(img, club);
+
+                const textos = crearElemento('span', 'stadium-rail-texts');
+                const nombreEl = crearElemento('strong', 'stadium-rail-name', estadio.name);
+                const clubEl = crearElemento('span', 'stadium-rail-club', estadio.club || 'Club');
+                textos.append(nombreEl, clubEl);
+
+                const badgeSala = crearElemento('span', 'stadium-rail-badge', 'En uso');
+                badgeSala.hidden = true;
+
+                const swatch = crearElemento('span', 'stadium-rail-swatch');
+                swatch.setAttribute('aria-hidden', 'true');
+                if (club && club.primario) {
+                    swatch.style.background = `linear-gradient(135deg, ${club.primario} 52%, ${club.secundario || club.primario} 52%)`;
+                    swatch.style.borderColor = club.acento || '#ffffff';
+                } else {
+                    swatch.style.background = estadio.fieldColor || estadio.bg || '#3f6e39';
+                    swatch.style.borderColor = estadio.lineColor || '#ffffff';
+                }
+
+                btn.append(img, textos, badgeSala, swatch);
+                btn.addEventListener('click', () => {
+                    const actualId = (!soyAdmin() && estado.mapaPreviewLocalId)
+                        ? estado.mapaPreviewLocalId
+                        : (estado.sala && estado.sala.config.mapaId);
+                    const idxActual = clubes.findIndex(e => e.id === actualId);
+                    const dir = idxActual === -1 ? 'fade' : (idx > idxActual ? 'next' : (idx < idxActual ? 'prev' : 'pulse'));
+                    elegirMapa(estadio.id, dir);
+                });
+                rail.appendChild(btn);
+            });
+        }
+
+        const items = rail.querySelectorAll('.stadium-rail-item');
+        const cambioSeleccion = rail.dataset.activoId !== mapaActivoId;
+        rail.dataset.activoId = mapaActivoId || '';
+        items.forEach(item => {
+            const activo = item.dataset.estadioId === mapaActivoId;
+            const enUso = item.dataset.estadioId === salaMapaId;
+            item.classList.toggle('stadium-rail-item--activo', activo);
+            item.classList.toggle('stadium-rail-item--sala', enUso);
+            item.setAttribute('aria-selected', String(activo));
+            const badge = item.querySelector('.stadium-rail-badge');
+            if (badge) badge.hidden = !enUso;
+        });
+
+        if (idxActivo !== -1) {
+            centrarEstadioEnRail(mapaActivoId, cambioSeleccion);
+        }
+    }
+
+    const PREVIEW_MAX_W = 680;
+    let ultimoPreviewDrawAt = 0;
+
+    function dibujarSlotPreview(canv, dib, mapa, dtPreview = 0, estatica = false) {
+        if (!canv || !dib || !mapa) return;
+        const objetivoW = Math.min(Math.max(1, mapa.width), PREVIEW_MAX_W);
+        const objetivoH = Math.max(1, Math.round(mapa.height * (objetivoW / Math.max(1, mapa.width))));
+        if (canv.width !== objetivoW || canv.height !== objetivoH) {
+            canv.width = objetivoW;
+            canv.height = objetivoH;
+            canv.style.aspectRatio = `${mapa.width} / ${mapa.height}`;
+        }
+        dib.dibujar(DibujoOnline.estadoVacio(mapa), dtPreview, null, null, { estatico: estatica });
     }
 
     const CLASES_ANIM_RULETA = [
@@ -1692,15 +2610,7 @@
         if (figura) figura.classList.remove('estadio-slot--slot-girando');
     }
 
-    function obtenerEstadiosIntermediosSlot(mapaPrevId, mapaTarget) {
-        const pool = estado.estadiosClubes.length >= 3 ? estado.estadiosClubes : estado.mapas;
-        const candidatos = pool.filter(m => m && m.id !== mapaPrevId && m.id !== (mapaTarget && mapaTarget.id));
-        if (candidatos.length >= 2) return [candidatos[0], candidatos[1]];
-        if (candidatos.length === 1) return [candidatos[0], mapaTarget];
-        return [mapaTarget, mapaTarget];
-    }
-
-    function lanzarAnimacionSlotMachine(tipo, mapaAnteriorCanvas, mapaTarget) {
+    function lanzarTransicionEstadio(tipo, mapaAnteriorCanvas, mapaTarget) {
         const stage = $('previewStage');
         if (!stage || !mapaTarget) return;
         if (tipo !== 'next' && tipo !== 'prev' && tipo !== 'fade') return;
@@ -1710,51 +2620,38 @@
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (reduced) return;
 
-        const [mid1, mid2] = obtenerEstadiosIntermediosSlot(estado.ultimoPreviewMapaId, mapaTarget);
-        const secuencia = tipo === 'prev'
-            ? [{ mapa: mapaTarget, copyPrev: false }, { mapa: mid2, copyPrev: false }, { mapa: mid1, copyPrev: false }, { mapa: null, copyPrev: true }]
-            : [{ mapa: null, copyPrev: true }, { mapa: mid1, copyPrev: false }, { mapa: mid2, copyPrev: false }, { mapa: mapaTarget, copyPrev: false }];
-
-        const reel = crearElemento('div', `estadio-slot-reel estadio-slot-reel--${tipo}`);
         const w = Math.max(1, (preview && preview.width) || mapaTarget.width || 420);
         const h = Math.max(1, (preview && preview.height) || mapaTarget.height || 200);
 
-        secuencia.forEach(paso => {
-            const item = crearElemento('div', 'estadio-slot-reel__item');
-            const c = document.createElement('canvas');
-            c.width = w;
-            c.height = h;
-            if (paso.copyPrev && mapaAnteriorCanvas && mapaAnteriorCanvas.width > 0) {
-                const ctx = c.getContext('2d');
-                if (ctx) ctx.drawImage(mapaAnteriorCanvas, 0, 0, w, h);
-            } else if (paso.mapa) {
-                const dib = DibujoOnline.crearDibujante(c);
-                dibujarSlotPreview(c, dib, paso.mapa);
-            }
-            item.appendChild(c);
-            reel.appendChild(item);
-        });
+        if (mapaAnteriorCanvas && mapaAnteriorCanvas.width > 0) {
+            const ghost = crearElemento('div', `estadio-slot-ghost estadio-slot-ghost--${tipo}`);
+            const gc = document.createElement('canvas');
+            gc.width = w;
+            gc.height = h;
+            const gctx = gc.getContext('2d');
+            if (gctx) gctx.drawImage(mapaAnteriorCanvas, 0, 0, w, h);
+            ghost.appendChild(gc);
+            stage.appendChild(ghost);
+        }
 
         if (figura) figura.classList.add('estadio-slot--slot-girando');
-        stage.appendChild(reel);
         const finalizar = () => limpiarSlotReel();
-        reel.addEventListener('animationend', finalizar, { once: true });
-        estado.slotAnimTimeout = setTimeout(finalizar, 620);
+        estado.slotAnimTimeout = setTimeout(finalizar, 380);
     }
 
     function animarRuletaEstadios(tipo) {
         if (!tipo) return;
         const clase = `estadio-slot--anim-${tipo}`;
-        document.querySelectorAll('.estadios-ruleta .estadio-slot').forEach(slot => {
-            slot.classList.remove(...CLASES_ANIM_RULETA);
-            void slot.offsetWidth;
-            slot.classList.add(clase);
-        });
+        const hero = document.querySelector('.stadium-hero-card');
+        if (!hero) return;
+        hero.classList.remove(...CLASES_ANIM_RULETA);
+        void hero.offsetWidth;
+        hero.classList.add(clase);
     }
 
-    // Vista previa en la ruleta de la izquierda (clubes arriba/centro/abajo o solo la cancha elegida del catálogo).
+    // Vista previa del estadio elegido + transición suave de scroll (capada a 24fps cuando anima).
     function dibujarPreview(forzarRedibujo = false) {
-        if (!estado.panelVisible || estado.tabActiva !== 'estadios' || !estado.sala) return;
+        if (document.hidden || !estado.panelVisible || estado.tabActiva !== 'estadios' || !estado.sala) return;
         const mapaActivoId = (!soyAdmin() && estado.mapaPreviewLocalId)
             ? estado.mapaPreviewLocalId
             : estado.sala.config.mapaId;
@@ -1763,9 +2660,22 @@
             : (mapaPorId(mapaActivoId) || estado.sala.mapa);
         const clave = `${mapa.id}|${mapa.width}|${mapa.height}|${mapa.theme || ''}`;
         const estatica = !!(mapa.hbs || mapa.theme === 'haxball');
-        if (!forzarRedibujo && estatica && estado.ultimoPreviewClave === clave) return;
+        if (!forzarRedibujo && estatica && estado.ultimoPreviewClave === clave) {
+            centrarEstadioEnRail(mapaActivoId, false);
+            return;
+        }
 
+        const ahora = performance.now();
         const huboCambio = estado.ultimoPreviewClave !== '' && estado.ultimoPreviewClave !== clave;
+        if (!forzarRedibujo && !huboCambio && estado.ultimoPreviewClave === clave && (ahora - ultimoPreviewDrawAt) < 42) {
+            return;
+        }
+
+        const dtPreview = (!forzarRedibujo && ultimoPreviewDrawAt > 0)
+            ? Math.min(100, Math.max(0, ahora - ultimoPreviewDrawAt))
+            : 0;
+        ultimoPreviewDrawAt = ahora;
+
         const mismaCancha = estado.ultimoPreviewMapaId === mapa.id;
         let snapshotAnterior = null;
         if (huboCambio && preview && preview.width > 0 && preview.height > 0) {
@@ -1780,22 +2690,17 @@
             ? (estado.ruletaAnimacion || (mismaCancha ? 'pulse' : 'fade'))
             : null;
         if (tipoAnim) {
-            lanzarAnimacionSlotMachine(tipoAnim, snapshotAnterior, mapa);
+            lanzarTransicionEstadio(tipoAnim, snapshotAnterior, mapa);
         }
 
         estado.ultimoPreviewClave = clave;
         estado.ultimoPreviewMapaId = mapa.id;
 
-        dibujarSlotPreview(preview, dibujantePreview, mapa);
-
-        const idxClub = estado.estadiosClubes.findIndex(e => e.id === mapaActivoId);
-        if (idxClub !== -1 && estado.estadiosClubes.length > 0) {
-            const total = estado.estadiosClubes.length;
-            const prevMapa = estado.estadiosClubes[(idxClub - 1 + total) % total];
-            const nextMapa = estado.estadiosClubes[(idxClub + 1) % total];
-            dibujarSlotPreview(previewPrev, dibujantePreviewPrev, prevMapa);
-            dibujarSlotPreview(previewNext, dibujantePreviewNext, nextMapa);
+        dibujarSlotPreview(preview, dibujantePreview, mapa, dtPreview, estatica);
+        if (huboCambio || forzarRedibujo) {
+            centrarEstadioEnRail(mapaActivoId, huboCambio);
         }
+
         if (tipoAnim) {
             animarRuletaEstadios(tipoAnim);
             estado.ruletaAnimacion = null;
@@ -2200,6 +3105,7 @@
             sr.abierto = false;
             sr.enCamaraLenta = false;
             actualizarUiSpecReplay();
+            sincronizarShellTacticaYReplay(sala);
             return;
         }
 
@@ -2221,6 +3127,9 @@
             sr.cargandoIndices.clear();
             sr.idleClave = '';
             if (dibujanteSpecReplay) dibujanteSpecReplay.reiniciarEfectos();
+            if (!sala.config || sala.config.modoFormacionBeta !== false) {
+                estado.lobbyVistaPostPartido = 'replay';
+            }
         } else {
             sr.goles = golesConClip;
         }
@@ -2228,6 +3137,7 @@
         sr.abierto = true;
         ajustarCanvasSpecReplay(sala.mapa);
         actualizarUiSpecReplay();
+        sincronizarShellTacticaYReplay(sala);
         if (!sr.replegado) {
             sr.goles.forEach((_, idx) => cargarClipSpecReplay(idx));
         }
@@ -2453,6 +3363,178 @@
     if ($('cfgResumen')) {
         $('cfgResumen').addEventListener('change', evento => accion('sala:config', { resumenActivo: evento.target.checked }));
     }
+    if ($('btnLobbyEstadio')) {
+        $('btnLobbyEstadio').addEventListener('click', () => cambiarTab('estadios'));
+    }
+    if ($('panelBtnVolverJuego')) {
+        $('panelBtnVolverJuego').addEventListener('click', async () => {
+            if (!estado.sala || !estado.sala.partido) return;
+            mostrarPanel(false);
+            if (soyAdmin() && estado.sala.partido.pausado) {
+                await accion('partido:pausa');
+            }
+        });
+    }
+    [['red', 'btnFormacionRojo', 'menuFormacionRojo'], ['blue', 'btnFormacionAzul', 'menuFormacionAzul']].forEach(([equipo, btnId, menuId]) => {
+        const btn = $(btnId);
+        if (!btn) return;
+        btn.addEventListener('click', evento => {
+            evento.stopPropagation();
+            if (!estado.sala || btn.disabled) return;
+            const abrir = formacionMenuAbierto !== equipo;
+            cerrarMenuFormacion();
+            if (abrir) {
+                formacionMenuAbierto = equipo;
+                btn.setAttribute('aria-expanded', 'true');
+                if ($(menuId)) $(menuId).hidden = false;
+            }
+        });
+    });
+    window.addEventListener('pointerdown', evento => {
+        if (!formacionMenuAbierto) return;
+        if (evento.target && evento.target.closest && evento.target.closest('.tactica-formacion-picker')) return;
+        cerrarMenuFormacion();
+    });
+    document.querySelectorAll('[data-tactica-unirme]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (!estado.sala || !estado.tuId) return;
+            moverJugador(estado.tuId, btn.dataset.tacticaUnirme || null);
+        });
+    });
+
+    function evaluarDropTactica(clientX, clientY) {
+        const cancha = $('tacticaCancha');
+        const banco = $('tacticaBanco');
+        const drag = tacticaDragState;
+        if (!drag || !estado.sala) return;
+        const admin = soyAdmin();
+        const yo = estado.sala.jugadores.find(j => j.id === estado.tuId);
+        const miEquipo = yo && (yo.equipo === 'red' || yo.equipo === 'blue') ? yo.equipo : null;
+        const bloqueado = !!(estado.sala.config && estado.sala.config.equiposBloqueados);
+        const Formacion = window.FormacionOnline;
+
+        if (cancha) cancha.classList.remove('tactica-cancha--drop-red', 'tactica-cancha--drop-blue');
+        if (banco) banco.classList.remove('tactica-banco--drop');
+        document.querySelectorAll('.tactica-token--swap-target').forEach(el => {
+            el.classList.remove('tactica-token--swap-target');
+        });
+        drag.swapTargetId = null;
+
+        if (drag.moved) {
+            let mejorToken = null;
+            let mejorDist = Infinity;
+            document.querySelectorAll('.tactica-token').forEach(tok => {
+                if (tok === drag.tokenEl || !tok.dataset.jugadorId || tok.dataset.jugadorId === drag.jugadorId) return;
+                const tokEquipo = tok.dataset.equipo === 'red' || tok.dataset.equipo === 'blue' ? tok.dataset.equipo : null;
+                const mismoEquipoSwap = !!(
+                    drag.origenEquipo
+                    && tokEquipo === drag.origenEquipo
+                    && (miEquipo === drag.origenEquipo || (admin && !miEquipo))
+                );
+                const tocaRival = !!(
+                    miEquipo
+                    && ((drag.origenEquipo && drag.origenEquipo !== miEquipo) || (tokEquipo && tokEquipo !== miEquipo))
+                );
+                const adminBancoSwap = !!(admin && !tocaRival && (!miEquipo || drag.origenEquipo === miEquipo || tokEquipo === miEquipo));
+                if (!mismoEquipoSwap && !adminBancoSwap) return;
+
+                if (tok.classList.contains('tactica-token--bench')) {
+                    const tr = tok.getBoundingClientRect();
+                    if (clientX >= tr.left - 4 && clientX <= tr.right + 4 && clientY >= tr.top - 4 && clientY <= tr.bottom + 4) {
+                        const d = Math.hypot(clientX - (tr.left + tr.width / 2), clientY - (tr.top + tr.height / 2));
+                        if (d < mejorDist) {
+                            mejorDist = d;
+                            mejorToken = tok;
+                        }
+                    }
+                } else {
+                    const disco = tok.querySelector('.tactica-token__disco') || tok;
+                    const dr = disco.getBoundingClientRect();
+                    const cx = dr.left + dr.width / 2;
+                    const cy = dr.top + dr.height / 2;
+                    const dist = Math.hypot(clientX - cx, clientY - cy);
+                    if (dist <= 26 && dist < mejorDist) {
+                        mejorDist = dist;
+                        mejorToken = tok;
+                    }
+                }
+            });
+            if (mejorToken) {
+                mejorToken.classList.add('tactica-token--swap-target');
+                drag.swapTargetId = mejorToken.dataset.jugadorId;
+                return;
+            }
+        }
+
+        const esPropio = drag.jugadorId === estado.tuId;
+        if (banco) {
+            const br = banco.getBoundingClientRect();
+            if (clientX >= br.left && clientX <= br.right && clientY >= br.top && clientY <= br.bottom) {
+                const puedeBanco = esPropio ? (admin || !bloqueado) : (admin && (!miEquipo || drag.origenEquipo === miEquipo || !drag.origenEquipo));
+                if (puedeBanco) {
+                    banco.classList.add('tactica-banco--drop');
+                    drag.targetEquipo = null;
+                    drag.targetPos = null;
+                    return;
+                }
+            }
+        }
+
+        if (cancha) {
+            const cr = cancha.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0 && clientX >= cr.left && clientX <= cr.right && clientY >= cr.top && clientY <= cr.bottom) {
+                const rawX = (clientX - cr.left) / cr.width;
+                const rawY = (clientY - cr.top) / cr.height;
+                let equipoDestino = rawX >= 0.5 ? 'blue' : 'red';
+                if (!esPropio && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue')) {
+                    equipoDestino = drag.origenEquipo;
+                } else if (esPropio && !admin && bloqueado && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue')) {
+                    equipoDestino = drag.origenEquipo;
+                }
+                const clamped = Formacion
+                    ? Formacion.clampFormacionEquipo({ x: rawX, y: rawY }, equipoDestino)
+                    : { x: Math.max(0.06, Math.min(0.94, rawX)), y: Math.max(0.1, Math.min(0.9, rawY)) };
+                drag.targetEquipo = equipoDestino;
+                drag.targetPos = clamped;
+                cancha.classList.add(equipoDestino === 'blue' ? 'tactica-cancha--drop-blue' : 'tactica-cancha--drop-red');
+                return;
+            }
+        }
+    }
+
+    window.addEventListener('pointermove', evento => {
+        if (!tacticaDragState || evento.pointerId !== tacticaDragState.pointerId) return;
+        const dx = evento.clientX - tacticaDragState.startX;
+        const dy = evento.clientY - tacticaDragState.startY;
+        if (!tacticaDragState.moved && Math.hypot(dx, dy) > 4) {
+            tacticaDragState.moved = true;
+        }
+        if (tacticaDragState.ghost) {
+            tacticaDragState.ghost.style.left = `${evento.clientX}px`;
+            tacticaDragState.ghost.style.top = `${evento.clientY}px`;
+        }
+        evaluarDropTactica(evento.clientX, evento.clientY);
+    });
+
+    function finalizarDragTactica(evento) {
+        if (!tacticaDragState || (evento && evento.pointerId !== undefined && evento.pointerId !== tacticaDragState.pointerId)) return;
+        const drag = tacticaDragState;
+        if (evento && typeof evento.clientX === 'number' && typeof evento.clientY === 'number') {
+            evaluarDropTactica(evento.clientX, evento.clientY);
+        }
+        const { jugadorId, moved, targetEquipo, targetPos, swapTargetId } = drag;
+        limpiarDragTactica();
+        if (moved && estado.sala && (!estado.sala.config || estado.sala.config.modoFormacionBeta !== false)) {
+            if (swapTargetId && swapTargetId !== jugadorId) {
+                accion('sala:intercambiarTactica', { jugadorAId: jugadorId, jugadorBId: swapTargetId });
+            } else {
+                moverJugador(jugadorId, targetEquipo, targetPos);
+            }
+        }
+    }
+
+    window.addEventListener('pointerup', finalizarDragTactica);
+    window.addEventListener('pointercancel', () => limpiarDragTactica());
 
     TIPOS_POWERUP.forEach(({ id, btnId }) => {
         const btn = $(btnId);
@@ -2576,6 +3658,20 @@
             if (gol) verGolReplayPostPartido(gol.indiceOriginal);
         });
     }
+    if ($('btnVolverFormaciones')) {
+        $('btnVolverFormaciones').addEventListener('click', () => {
+            estado.lobbyVistaPostPartido = 'formacion';
+            sincronizarShellTacticaYReplay(estado.sala);
+        });
+    }
+    if ($('btnVerRepeticionesLobby')) {
+        $('btnVerRepeticionesLobby').addEventListener('click', () => {
+            estado.lobbyVistaPostPartido = 'replay';
+            estado.specReplay.replegado = false;
+            sincronizarShellTacticaYReplay(estado.sala);
+            cargarClipSpecReplay(estado.specReplay.indice);
+        });
+    }
     $('iniciarDetener').addEventListener('click', async () => {
         if (!estado.sala) return;
         const partido = estado.sala.partido;
@@ -2593,6 +3689,8 @@
         const panel = $('panelSala');
         panel.hidden = !visible;
         if (visible) {
+            clearTimeout(estado.cartelTimeout);
+            if ($('cartelGol')) $('cartelGol').hidden = true;
             panel.style.animation = 'none';
             void panel.offsetWidth;
             panel.style.animation = '';
@@ -2600,9 +3698,15 @@
             if (estado.tabActiva === 'estadios') {
                 dibujarPreview(true);
             }
-        } else if (document.activeElement && document.activeElement !== document.body) {
-            document.activeElement.blur();
+        } else {
+            limpiarDragTactica();
+            cerrarMenuFormacion();
+            ocultarStatsJugador();
+            if (document.activeElement && document.activeElement !== document.body) {
+                document.activeElement.blur();
+            }
         }
+        sincronizarUiChat();
         actualizarEstadoBody();
     }
 
@@ -2615,8 +3719,111 @@
     });
 
     /* ========================= */
-    /* CHAT                      */
+    /* CHAT PLEGABLE             */
     /* ========================= */
+
+    function sincronizarUiChat() {
+        const panel = $('chatPanel');
+        const botones = [$('hudBtnChat'), $('panelBtnChat')].filter(Boolean);
+        const badges = [$('chatUnreadBadge'), $('panelChatUnreadBadge')].filter(Boolean);
+        const previewFeed = $('chatPreviewFeed');
+        const abierto = !!(estado.chat && estado.chat.abierto);
+
+        if (panel) panel.hidden = !abierto;
+        const hasRec = !!(!abierto && estado.chat && estado.chat.tieneRecomendacion);
+        botones.forEach(btn => {
+            btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+            btn.classList.toggle('hud-action-btn--activo', abierto);
+            if (hasRec) btn.dataset.hasRec = '1';
+            else delete btn.dataset.hasRec;
+        });
+        const textoBadge = window.ChatEstadoOnline
+            ? window.ChatEstadoOnline.formatearSinLeer(estado.chat.sinLeer)
+            : (estado.chat.sinLeer > 0 ? String(estado.chat.sinLeer) : '');
+        badges.forEach(badge => {
+            badge.textContent = textoBadge;
+            badge.hidden = !textoBadge;
+        });
+        if (previewFeed) {
+            previewFeed.hidden = abierto || estado.panelVisible || !previewFeed.children.length;
+        }
+        if (abierto) {
+            const mensajes = $('chatMensajes');
+            if (mensajes) mensajes.scrollTop = mensajes.scrollHeight;
+        }
+    }
+
+    function abrirChatPanel({ enfocar = false, porAtajo = false } = {}) {
+        if (window.ChatEstadoOnline) {
+            window.ChatEstadoOnline.abrirChat(estado.chat, { porAtajo });
+        } else {
+            estado.chat.abierto = true;
+            estado.chat.porAtajo = !!porAtajo;
+            estado.chat.sinLeer = 0;
+        }
+        sincronizarUiChat();
+        if (enfocar && $('chatTexto')) $('chatTexto').focus();
+    }
+
+    function plegarChatPanel() {
+        const panel = $('chatPanel');
+        if (panel && document.activeElement && panel.contains(document.activeElement)) {
+            document.activeElement.blur();
+        }
+        if (window.ChatEstadoOnline) {
+            window.ChatEstadoOnline.cerrarChat(estado.chat);
+        } else {
+            estado.chat.abierto = false;
+            estado.chat.porAtajo = false;
+        }
+        sincronizarUiChat();
+    }
+
+    function agregarPreviewChat(mensaje) {
+        const feed = $('chatPreviewFeed');
+        if (!feed || !mensaje || (estado.chat && estado.chat.abierto) || estado.panelVisible) return;
+        const item = crearElemento('p', 'chat-preview-item');
+        if (mensaje.sistema) {
+            item.classList.add('online-chat__sistema');
+        } else {
+            const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`, `${mensaje.admin ? '★ ' : ''}${mensaje.de}: `);
+            item.appendChild(autor);
+        }
+        item.appendChild(document.createTextNode(mensaje.texto));
+        feed.appendChild(item);
+        while (feed.children.length > 3) feed.removeChild(feed.firstChild);
+        feed.hidden = false;
+        setTimeout(() => {
+            if (item.parentNode === feed) {
+                feed.removeChild(item);
+                if (!feed.children.length) feed.hidden = true;
+            }
+        }, 4500);
+    }
+
+    function toggleChatDesdeBoton(btnOrigen) {
+        if (window.ChatEstadoOnline) {
+            window.ChatEstadoOnline.alternarChat(estado.chat);
+        } else {
+            estado.chat.abierto = !estado.chat.abierto;
+            estado.chat.porAtajo = false;
+            if (estado.chat.abierto) estado.chat.sinLeer = 0;
+        }
+        sincronizarUiChat();
+        if (estado.chat.abierto && $('chatTexto')) $('chatTexto').focus();
+        else if (btnOrigen) btnOrigen.blur();
+    }
+
+    if ($('hudBtnChat')) {
+        $('hudBtnChat').addEventListener('click', () => toggleChatDesdeBoton($('hudBtnChat')));
+    }
+    if ($('panelBtnChat')) {
+        $('panelBtnChat').addEventListener('click', () => toggleChatDesdeBoton($('panelBtnChat')));
+    }
+
+    if ($('btnPlegarChat')) {
+        $('btnPlegarChat').addEventListener('click', () => plegarChatPanel());
+    }
 
     socket.on('sala:chat', mensaje => {
         const contenedor = $('chatMensajes');
@@ -2629,6 +3836,18 @@
         contenedor.appendChild(linea);
         while (contenedor.children.length > 150) contenedor.removeChild(contenedor.firstChild);
         contenedor.scrollTop = contenedor.scrollHeight;
+
+        const propio = !!(mensaje.deId && mensaje.deId === estado.tuId);
+        if (window.ChatEstadoOnline) {
+            window.ChatEstadoOnline.registrarMensajeChat(estado.chat, {
+                sistema: !!mensaje.sistema,
+                propio
+            });
+        } else if (!estado.chat.abierto && !propio && !mensaje.sistema) {
+            estado.chat.sinLeer += 1;
+        }
+        agregarPreviewChat(mensaje);
+        sincronizarUiChat();
     });
 
     $('formChat').addEventListener('submit', evento => {
@@ -2636,10 +3855,20 @@
         const texto = $('chatTexto').value.trim();
         $('chatTexto').value = '';
         $('chatTexto').blur();
+        const cerrarDespues = () => {
+            if (window.ChatEstadoOnline) {
+                window.ChatEstadoOnline.alEnviarMensajeChat(estado.chat);
+            } else if (estado.chat.porAtajo) {
+                estado.chat.abierto = false;
+                estado.chat.porAtajo = false;
+            }
+            sincronizarUiChat();
+        };
         // Como en HaxBall: "/avatar XX" cambia lo que se ve en tu círculo ("/avatar" solo lo saca).
         const comando = texto.match(/^\/avatar(?:\s+(.*))?$/i);
         if (comando) {
             cambiarAvatar(comando[1] || '');
+            cerrarDespues();
             return;
         }
         // "/extrapolation 50" (como HaxBall) o "/extrapolacion 50"; "/zoom 3".
@@ -2647,15 +3876,18 @@
         if (extrapolacion) {
             if (extrapolacion[1] === undefined) avisarAjuste(`Extrapolación: ${estado.extrapolacion} ms (de 0 a ${MAX_EXTRAPOLACION})`);
             else cambiarExtrapolacion(Number(extrapolacion[1]));
+            cerrarDespues();
             return;
         }
         const zoom = texto.match(/^\/zoom(?:\s+(\d))?$/i);
         if (zoom) {
             if (zoom[1] === undefined) avisarAjuste(`${NOMBRE_ZOOM[estado.zoomNivel]} (teclas 0 a 7)`);
             else cambiarZoom(Number(zoom[1]));
+            cerrarDespues();
             return;
         }
         if (texto) accion('sala:chat', { texto });
+        cerrarDespues();
     });
 
     $('chatTexto').addEventListener('focus', () => {
@@ -3088,11 +4320,11 @@
         // Si jugás, la cancha entera se adelanta al presente desde lo que manda el
         // host (ver red.js). Los espectadores miran la foto interpolada.
         const sala = estado.sala;
-        const yo = sala && sala.jugadores.find(jugador => jugador.id === estado.tuId);
+        if (sala && sala !== salaCacheSource) refrescarCachesSala(sala);
+        const yo = sala ? datosJugadoresMap.get(estado.tuId) : null;
         const enMiPractica = estoyParticipandoEnPractica(sala);
         if (yo && (yo.equipo || enMiPractica)) {
-            const equipos = new Map(sala.jugadores.map(jugador => [jugador.id, jugador.equipo]));
-            prediccion.reconciliar(foto, sala.mapa, equipos, estado.tuId, estado.bits);
+            prediccion.reconciliar(foto, sala.mapa, equiposJugadoresMap, estado.tuId, estado.bits);
         } else {
             prediccion.reiniciar();
         }
@@ -3223,39 +4455,171 @@
         actualizarBotonPelotaPractica(foto);
     }
 
+    const datosJugadoresMap = new Map();
+    const equiposJugadoresMap = new Map();
+    const numerosJugadoresMap = new Map();
+    let salaCacheSource = null;
+
+    function refrescarCachesSala(sala) {
+        salaCacheSource = sala || null;
+        datosJugadoresMap.clear();
+        equiposJugadoresMap.clear();
+        numerosJugadoresMap.clear();
+        if (!sala || !Array.isArray(sala.jugadores)) return;
+        let numRed = 0;
+        let numBlue = 0;
+        const jugadores = sala.jugadores;
+        for (let i = 0; i < jugadores.length; i += 1) {
+            const j = jugadores[i];
+            datosJugadoresMap.set(j.id, j);
+            equiposJugadoresMap.set(j.id, j.equipo);
+            if (j.equipo === 'red') {
+                numRed += 1;
+                numerosJugadoresMap.set(j.id, numRed);
+            } else if (j.equipo === 'blue') {
+                numBlue += 1;
+                numerosJugadoresMap.set(j.id, numBlue);
+            }
+        }
+    }
+
+    const cacheCodigosPoderes = new Map();
+    const PODER_VACIO = { activePower: null, poderes: [], niveles: {} };
+    function parsearCodigoPoderes(power) {
+        if (!power) return PODER_VACIO;
+        const key = String(power);
+        let entry = cacheCodigosPoderes.get(key);
+        if (entry) return entry;
+        const partes = key.split('+');
+        const poderes = [];
+        const niveles = {};
+        for (let i = 0; i < partes.length; i += 1) {
+            const tipo = partes[i];
+            if (!tipo) continue;
+            if (!niveles[tipo]) {
+                niveles[tipo] = 1;
+                poderes.push(tipo);
+            } else {
+                niveles[tipo] += 1;
+            }
+        }
+        entry = {
+            activePower: partes[0] || null,
+            poderes,
+            niveles
+        };
+        if (cacheCodigosPoderes.size >= 64) cacheCodigosPoderes.clear();
+        cacheCodigosPoderes.set(key, entry);
+        return entry;
+    }
+
+    const clipMetaCache = new WeakMap();
+    function obtenerMetaReplayCache(clip, sala) {
+        const refJugadores = (sala && sala.jugadores) || null;
+        let entry = clip ? clipMetaCache.get(clip) : null;
+        if (entry && entry.refJugadores === refJugadores) return entry;
+
+        const metaMap = new Map();
+        const clipMeta = clip && Array.isArray(clip.jugadoresMeta) ? clip.jugadoresMeta : null;
+        if (clipMeta) {
+            for (let i = 0; i < clipMeta.length; i += 1) {
+                metaMap.set(clipMeta[i].id, clipMeta[i]);
+            }
+        }
+        if (refJugadores) {
+            for (let i = 0; i < refJugadores.length; i += 1) {
+                if (!metaMap.has(refJugadores[i].id)) metaMap.set(refJugadores[i].id, refJugadores[i]);
+            }
+        }
+        const numeros = new Map();
+        let numRed = 0;
+        let numBlue = 0;
+        metaMap.forEach((j, id) => {
+            if (j.equipo === 'red') {
+                numRed += 1;
+                numeros.set(id, numRed);
+            } else if (j.equipo === 'blue') {
+                numBlue += 1;
+                numeros.set(id, numBlue);
+            }
+        });
+        entry = { refJugadores, metaMap, numeros };
+        if (clip) clipMetaCache.set(clip, entry);
+        return entry;
+    }
+
+    const CLUB_PRACTICA_FALLBACK = {
+        primario: '#ffffff',
+        secundario: '#e2e8f0',
+        patron: 'solida'
+    };
+
     // Arma el "estado" que esperan las funciones de dibujo de develop a partir de la foto del servidor.
     function estadoParaDibujar(foto, prediccionActual) {
         const sala = estado.sala;
         const base = DibujoOnline.estadoVacio(sala.mapa);
         if (!foto) return base;
-        const datos = new Map(sala.jugadores.map(jugador => [jugador.id, jugador]));
-        const numeros = new Map();
-        ['red', 'blue'].forEach(equipo => sala.jugadores
-            .filter(jugador => jugador.equipo === equipo)
-            .forEach((jugador, indice) => numeros.set(jugador.id, indice + 1)));
+        if (sala !== salaCacheSource) refrescarCachesSala(sala);
+
         const { clubRed, clubBlue } = obtenerClubesSala(sala);
         const colores = coloresEquiposSala(sala);
         const enPractica = !!(foto.pr || (sala.partido && sala.partido.practica));
-        const clubPractica = (window.ClubesLaChaula && window.ClubesLaChaula.CAMISETA_PRACTICA) || {
-            primario: '#ffffff',
-            secundario: '#e2e8f0',
-            patron: 'solida'
-        };
+        const clubPractica = (window.ClubesLaChaula && window.ClubesLaChaula.CAMISETA_PRACTICA) || CLUB_PRACTICA_FALLBACK;
 
         const pelotaPredicha = prediccionActual && prediccionActual.pelota;
         const colorPelota = (sala.mapa && sala.mapa.ballPhysics && sala.mapa.ballPhysics.color) || null;
         base.ball = pelotaPredicha
             ? { x: pelotaPredicha.x, y: pelotaPredicha.y, r: foto.b[2], color: colorPelota }
             : { x: foto.b[0], y: foto.b[1], r: foto.b[2], color: colorPelota };
+
         const extrasPred = prediccionActual && Array.isArray(prediccionActual.extraBalls) ? prediccionActual.extraBalls : null;
-        base.extraBalls = extrasPred
-            ? extrasPred.map(eb => ({ ...eb }))
-            : (foto.eb || []).map(([ownerId, x, y, r, _vx, _vy, color]) => ({ ownerId, x, y, r, color }));
-        base.activePowerUps = (foto.u || []).map(([x, y, type, r]) => ({ x, y, type, r }));
+        if (extrasPred) {
+            const outEb = new Array(extrasPred.length);
+            for (let i = 0; i < extrasPred.length; i += 1) {
+                const eb = extrasPred[i];
+                outEb[i] = { ownerId: eb.ownerId, x: eb.x, y: eb.y, r: eb.r, color: eb.color };
+            }
+            base.extraBalls = outEb;
+        } else if (foto.eb && foto.eb.length) {
+            const ebList = foto.eb;
+            const outEb = new Array(ebList.length);
+            for (let i = 0; i < ebList.length; i += 1) {
+                const eb = ebList[i];
+                outEb[i] = { ownerId: eb[0], x: eb[1], y: eb[2], r: eb[3], color: eb[6] };
+            }
+            base.extraBalls = outEb;
+        } else {
+            base.extraBalls = [];
+        }
+
+        if (foto.u && foto.u.length) {
+            const uList = foto.u;
+            const outU = new Array(uList.length);
+            for (let i = 0; i < uList.length; i += 1) {
+                const pu = uList[i];
+                outU[i] = { x: pu[0], y: pu[1], type: pu[2], r: pu[3] };
+            }
+            base.activePowerUps = outU;
+        } else {
+            base.activePowerUps = [];
+        }
+
         base.lastPowerImpact = foto.i ? { id: foto.i[0], x: foto.i[1], y: foto.i[2] } : null;
-        base.players = foto.j.map(([id, x, y, r, pateando, power]) => {
-            const jugador = datos.get(id) || {};
-            const predicho = prediccionActual && prediccionActual.jugadores.get(id);
+
+        const jList = foto.j;
+        const outPlayers = new Array(jList.length);
+        const jugPred = prediccionActual ? prediccionActual.jugadores : null;
+        for (let i = 0; i < jList.length; i += 1) {
+            const entry = jList[i];
+            const id = entry[0];
+            let x = entry[1];
+            let y = entry[2];
+            const r = entry[3];
+            let pateando = entry[4];
+            const power = entry[5];
+
+            const jugador = datosJugadoresMap.get(id) || {};
+            const predicho = jugPred ? jugPred.get(id) : null;
             if (predicho) {
                 x = predicho.x;
                 y = predicho.y;
@@ -3265,7 +4629,8 @@
             const colorNombre = jugador.equipo === 'blue'
                 ? colores.blue
                 : (jugador.equipo === 'red' ? colores.red : 'rgba(248, 250, 252, 0.35)');
-            return {
+            const poderesInfo = parsearCodigoPoderes(power);
+            outPlayers[i] = {
                 id, x, y, r,
                 equipo: jugador.equipo,
                 esEspectador,
@@ -3273,18 +4638,16 @@
                 colorNombre,
                 club: enPractica ? clubPractica : (jugador.equipo === 'red' ? clubRed : (jugador.equipo === 'blue' ? clubBlue : null)),
                 pateando: !!pateando,
-                activePower: power ? String(power).split('+')[0] : null,
-                poderes: power ? Array.from(new Set(String(power).split('+'))) : [],
-                niveles: power ? String(power).split('+').reduce((cuenta, tipo) => {
-                    cuenta[tipo] = (cuenta[tipo] || 0) + 1;
-                    return cuenta;
-                }, {}) : {},
+                activePower: poderesInfo.activePower,
+                poderes: poderesInfo.poderes,
+                niveles: poderesInfo.niveles,
                 escribiendo: !!jugador.escribiendo,
                 nombre: jugador.nombre || '',
-                numero: jugador.avatar || numeros.get(id) || '',
+                numero: jugador.avatar || numerosJugadoresMap.get(id) || '',
                 esVos: id === estado.tuId
             };
-        });
+        }
+        base.players = outPlayers;
         return base;
     }
 
@@ -3293,57 +4656,56 @@
         const base = DibujoOnline.estadoVacio(sala.mapa);
         if (!frameInterp) return base;
 
-        const metaMap = new Map();
-        (clip && Array.isArray(clip.jugadoresMeta) ? clip.jugadoresMeta : []).forEach(j => metaMap.set(j.id, j));
-        (sala.jugadores || []).forEach(j => {
-            if (!metaMap.has(j.id)) metaMap.set(j.id, j);
-        });
-
-        const numeros = new Map();
-        const listaJugadores = Array.from(metaMap.values());
-        ['red', 'blue'].forEach(equipo => listaJugadores
-            .filter(jugador => jugador.equipo === equipo)
-            .forEach((jugador, indice) => numeros.set(jugador.id, indice + 1)));
-
+        const { metaMap, numeros } = obtenerMetaReplayCache(clip, sala);
         const { clubRed, clubBlue } = obtenerClubesSala(sala);
         const colores = coloresEquiposSala(sala);
         const enPractica = !!(sala.partido && sala.partido.practica);
-        const clubPractica = (window.ClubesLaChaula && window.ClubesLaChaula.CAMISETA_PRACTICA) || {
-            primario: '#ffffff',
-            secundario: '#e2e8f0',
-            patron: 'solida'
-        };
+        const clubPractica = (window.ClubesLaChaula && window.ClubesLaChaula.CAMISETA_PRACTICA) || CLUB_PRACTICA_FALLBACK;
 
         const colorPelota = (sala.mapa && sala.mapa.ballPhysics && sala.mapa.ballPhysics.color) || null;
         base.ball = frameInterp.b
             ? { x: frameInterp.b[0], y: frameInterp.b[1], r: frameInterp.b[2], color: colorPelota }
             : null;
-        base.activePowerUps = (frameInterp.u || []).map(([x, y, type, r]) => ({ x, y, type, r }));
+        if (frameInterp.u && frameInterp.u.length) {
+            const uList = frameInterp.u;
+            const outU = new Array(uList.length);
+            for (let i = 0; i < uList.length; i += 1) {
+                const pu = uList[i];
+                outU[i] = { x: pu[0], y: pu[1], type: pu[2], r: pu[3] };
+            }
+            base.activePowerUps = outU;
+        } else {
+            base.activePowerUps = [];
+        }
         base.lastPowerImpact = frameInterp.i ? { id: frameInterp.i[0], x: frameInterp.i[1], y: frameInterp.i[2] } : null;
-        base.players = (frameInterp.j || []).map(([id, x, y, r, pateando, power]) => {
+
+        const jList = frameInterp.j || [];
+        const outPlayers = new Array(jList.length);
+        for (let i = 0; i < jList.length; i += 1) {
+            const entry = jList[i];
+            const id = entry[0];
             const jugador = metaMap.get(id) || {};
             const colorNombre = jugador.equipo === 'blue'
                 ? colores.blue
                 : (jugador.equipo === 'red' ? colores.red : '#ffffff');
-            return {
-                id, x, y, r,
+            const poderesInfo = parsearCodigoPoderes(entry[5]);
+            outPlayers[i] = {
+                id, x: entry[1], y: entry[2], r: entry[3],
                 equipo: jugador.equipo,
                 practica: enPractica,
                 colorNombre,
                 club: enPractica ? clubPractica : (jugador.equipo === 'red' ? clubRed : (jugador.equipo === 'blue' ? clubBlue : null)),
-                pateando: !!pateando,
-                activePower: power ? String(power).split('+')[0] : null,
-                poderes: power ? Array.from(new Set(String(power).split('+'))) : [],
-                niveles: power ? String(power).split('+').reduce((cuenta, tipo) => {
-                    cuenta[tipo] = (cuenta[tipo] || 0) + 1;
-                    return cuenta;
-                }, {}) : {},
+                pateando: !!entry[4],
+                activePower: poderesInfo.activePower,
+                poderes: poderesInfo.poderes,
+                niveles: poderesInfo.niveles,
                 escribiendo: false,
                 nombre: jugador.nombre || '',
                 numero: jugador.avatar || numeros.get(id) || '',
                 esVos: id === estado.tuId
             };
-        });
+        }
+        base.players = outPlayers;
         return base;
     }
 
@@ -3365,52 +4727,64 @@
         };
     }
 
+    let bucleActivo = false;
+    function programarBucle() {
+        if (bucleActivo) return;
+        bucleActivo = true;
+        requestAnimationFrame(bucle);
+    }
+
     function bucle(ahora) {
-        const delta = estado.ultimoDibujo === null ? 0 : ahora - estado.ultimoDibujo;
+        const delta = estado.ultimoDibujo === null ? 0 : Math.min(100, Math.max(0, ahora - estado.ultimoDibujo));
         estado.ultimoDibujo = ahora;
-        if (estado.sala) {
-            const ultima = linea.ultima();
-            linea.avanzar(delta);
+        if (!estado.sala) {
+            bucleActivo = false;
+            estado.ultimoDibujo = null;
+            return;
+        }
+        const ocultoPorPanel = document.hidden || (estado.panelVisible && !(estado.replay && estado.replay.esHighlightPostPartido));
+        const ultima = linea.ultima();
+        linea.avanzar(delta);
 
-            if (estado.replay && window.RepeticionOnline) {
-                const rep = estado.replay;
-                const pausado = !rep.esHighlightPostPartido && (!!(ultima && ultima.p) || !!(estado.sala.partido && estado.sala.partido.pausado));
-                if (rep.esHighlightPostPartido) {
-                    rep.elapsedMs += delta;
-                    if (rep.elapsedMs >= rep.clip.duracionMs) {
-                        cerrarHighlightPostPartido();
-                        requestAnimationFrame(bucle);
-                        return;
-                    }
-                } else if (pausado) {
-                    rep.elapsedMs = rep.serverRt;
-                } else {
-                    rep.elapsedMs += delta;
-                    const esperadoRt = rep.serverRt + Math.min(Math.max(ahora - rep.serverRtAt, 0), 150);
-                    const desvio = esperadoRt - rep.elapsedMs;
-                    if (Math.abs(desvio) > 120) {
-                        rep.elapsedMs += desvio * 0.35;
-                    }
+        if (estado.replay && window.RepeticionOnline) {
+            const rep = estado.replay;
+            const pausado = !rep.esHighlightPostPartido && (!!(ultima && ultima.p) || !!(estado.sala.partido && estado.sala.partido.pausado));
+            if (rep.esHighlightPostPartido) {
+                rep.elapsedMs += delta;
+                if (rep.elapsedMs >= rep.clip.duracionMs) {
+                    cerrarHighlightPostPartido();
+                    requestAnimationFrame(bucle);
+                    return;
                 }
-                rep.elapsedMs = Math.min(rep.clip.duracionMs, Math.max(0, rep.elapsedMs));
+            } else if (pausado) {
+                rep.elapsedMs = rep.serverRt;
+            } else {
+                rep.elapsedMs += delta;
+                const esperadoRt = rep.serverRt + Math.min(Math.max(ahora - rep.serverRtAt, 0), 150);
+                const desvio = esperadoRt - rep.elapsedMs;
+                if (Math.abs(desvio) > 120) {
+                    rep.elapsedMs += desvio * 0.35;
+                }
+            }
+            rep.elapsedMs = Math.min(rep.clip.duracionMs, Math.max(0, rep.elapsedMs));
 
-                const prog = window.RepeticionOnline.evaluarProgresoReplay(rep.clip, rep.elapsedMs);
+            const prog = window.RepeticionOnline.evaluarProgresoReplay(rep.clip, rep.elapsedMs);
+            if (!pausado && !rep.sonidoPatadaEmitido && prog.frameIndex >= rep.clip.kickIdx) {
+                rep.sonidoPatadaEmitido = true;
+                sonar('patada');
+            }
+            if (!pausado && !rep.sonidoGolEmitido && prog.frameIndex >= rep.clip.goalIdx) {
+                rep.sonidoGolEmitido = true;
+                sonar('gol');
+            }
+
+            if (rep.enCamaraLenta !== prog.enCamaraLenta) {
+                rep.enCamaraLenta = prog.enCamaraLenta;
+                actualizarEstadoBody();
+            }
+
+            if (!ocultoPorPanel) {
                 const frameInterp = window.RepeticionOnline.interpolarFrameReplay(rep.clip.frames, prog);
-
-                if (!pausado && !rep.sonidoPatadaEmitido && prog.frameIndex >= rep.clip.kickIdx) {
-                    rep.sonidoPatadaEmitido = true;
-                    sonar('patada');
-                }
-                if (!pausado && !rep.sonidoGolEmitido && prog.frameIndex >= rep.clip.goalIdx) {
-                    rep.sonidoGolEmitido = true;
-                    sonar('gol');
-                }
-
-                if (rep.enCamaraLenta !== prog.enCamaraLenta) {
-                    rep.enCamaraLenta = prog.enCamaraLenta;
-                    actualizarEstadoBody();
-                }
-
                 let impactoLento = 0;
                 if (prog.enCamaraLenta && prog.frameIndex >= rep.clip.kickIdx) {
                     const spanLento = Math.max(1, rep.clip.slowEndIdx - rep.clip.kickIdx);
@@ -3429,38 +4803,40 @@
                 dibujarMinimapa(dibujoReplay, camara);
                 dibujarAvisoAjuste(delta);
                 estado.ultimoCanchaIdleClave = '';
-                const marcadorFinal = estado.sala.ultimoResultado && estado.sala.ultimoResultado.marcador
-                    ? estado.sala.ultimoResultado.marcador
-                    : { red: 0, blue: 0 };
-                const fotoHud = rep.esHighlightPostPartido
-                    ? {
-                        f: 'REPETICION',
-                        p: false,
-                        m: [marcadorFinal.red || 0, marcadorFinal.blue || 0],
-                        t: 0,
-                        pr: 0
-                    }
-                    : (ultima && ultima.f === 'REPETICION'
-                        ? ultima
-                        : {
-                            f: 'REPETICION',
-                            p: pausado,
-                            m: ultima ? ultima.m : [0, 0],
-                            t: ultima ? ultima.t : 0,
-                            pr: ultima ? ultima.pr : (estado.sala.partido && estado.sala.partido.practica ? 1 : 0)
-                        });
-                actualizarHud(fotoHud);
-                dibujarPreview();
-                requestAnimationFrame(bucle);
-                return;
             }
+            const marcadorFinal = estado.sala.ultimoResultado && estado.sala.ultimoResultado.marcador
+                ? estado.sala.ultimoResultado.marcador
+                : { red: 0, blue: 0 };
+            const fotoHud = rep.esHighlightPostPartido
+                ? {
+                    f: 'REPETICION',
+                    p: false,
+                    m: [marcadorFinal.red || 0, marcadorFinal.blue || 0],
+                    t: 0,
+                    pr: 0
+                }
+                : (ultima && ultima.f === 'REPETICION'
+                    ? ultima
+                    : {
+                        f: 'REPETICION',
+                        p: pausado,
+                        m: ultima ? ultima.m : [0, 0],
+                        t: ultima ? ultima.t : 0,
+                        pr: ultima ? ultima.pr : (estado.sala.partido && estado.sala.partido.practica ? 1 : 0)
+                    });
+            actualizarHud(fotoHud);
+            dibujarPreview();
+            requestAnimationFrame(bucle);
+            return;
+        }
 
-            // Tu jugador avanza acá mismo, al instante; cada medio segundo se manda un "ancla".
-            if (prediccion.avanzar(delta, estado.bits, !ultima || !!ultima.p) && ultima) mandarTeclas();
-            // Jugando se dibuja la cancha predicha (todo en el presente) con los datos de la
-            // última foto; mirando, la foto interpolada.
-            const prediccionActual = ultima ? prediccion.estadoActual(delta, estado.extrapolacion) : null;
-            const foto = prediccionActual ? linea.ultima() : linea.fotoParaDibujar(Math.round(estado.extrapolacion / MS_TICK));
+        // Tu jugador avanza acá mismo, al instante; cada medio segundo se manda un "ancla".
+        if (prediccion.avanzar(delta, estado.bits, !ultima || !!ultima.p) && ultima) mandarTeclas();
+        // Jugando se dibuja la cancha predicha (todo en el presente) con los datos de la
+        // última foto; mirando, la foto interpolada.
+        const prediccionActual = ultima ? prediccion.estadoActual(delta, estado.extrapolacion) : null;
+        const foto = prediccionActual ? linea.ultima() : linea.fotoParaDibujar(Math.round(estado.extrapolacion / MS_TICK));
+        if (!ocultoPorPanel) {
             if (ultima || !estado.panelVisible) {
                 const dibujo = estadoParaDibujar(foto, prediccionActual);
                 const camara = actualizarCamara(dibujo, delta);
@@ -3478,12 +4854,16 @@
                 const mini = $('minimapa');
                 if (mini) mini.hidden = true;
             }
-            if (estado.panelVisible && estado.tabActiva === 'sala' && !estado.sala.partido && estado.specReplay.abierto && !estado.specReplay.replegado) {
-                actualizarSpecReplay(delta);
-            }
-            actualizarHud(ultima);
-            dibujarPreview();
         }
+        const tacticaActiva = !(estado.sala && estado.sala.config && estado.sala.config.modoFormacionBeta === false);
+        const replayVisibleEnLobby = tacticaActiva
+            ? (estado.lobbyVistaPostPartido === 'replay')
+            : !estado.specReplay.replegado;
+        if (!document.hidden && estado.panelVisible && estado.tabActiva === 'sala' && !estado.sala.partido && estado.specReplay.abierto && replayVisibleEnLobby) {
+            actualizarSpecReplay(delta);
+        }
+        actualizarHud(ultima);
+        dibujarPreview();
         requestAnimationFrame(bucle);
     }
 
@@ -3497,7 +4877,16 @@
 
     function actualizarCamara(dibujo, delta, seguirPelota = false, enCamaraLenta = false) {
         if (!window.CamaraOnline) return null;
-        const propio = seguirPelota ? null : dibujo.players.find(jugador => jugador.esVos);
+        const players = dibujo.players || [];
+        let propio = null;
+        if (!seguirPelota) {
+            for (let i = 0; i < players.length; i += 1) {
+                if (players[i].esVos) {
+                    propio = players[i];
+                    break;
+                }
+            }
+        }
         const foco = propio || dibujo.ball || { x: dibujo.mapa.width / 2, y: dibujo.mapa.height / 2 };
         const camara = seguirPelota
             ? window.CamaraOnline.actualizarCamaraReplay(estado.camara, dibujo.mapa, foco, estado.zoomNivel, enCamaraLenta, delta)
@@ -3510,12 +4899,16 @@
         return camara;
     }
 
+    const cacheMinimapaBase = document.createElement('canvas');
+    let cacheMinimapaClave = '';
+    let ctxMiniCanvas = null;
+
     function dibujarMinimapa(dibujo, camara) {
         const mini = $('minimapa');
         if (!mini || !window.CamaraOnline) return;
-        const mostrar = !!(!estado.replay && estado.sala && estado.sala.partido && !estado.panelVisible && window.CamaraOnline.debeMostrarMinimapa(camara));
+        const mostrar = !!(!document.hidden && !estado.replay && estado.sala && estado.sala.partido && !estado.panelVisible && window.CamaraOnline.debeMostrarMinimapa(camara));
         if (!mostrar) {
-            mini.hidden = true;
+            if (!mini.hidden) mini.hidden = true;
             return;
         }
 
@@ -3526,98 +4919,118 @@
             mini.width = targetW;
             mini.height = targetH;
             mini.style.aspectRatio = `${mapa.width} / ${mapa.height}`;
+            ctxMiniCanvas = null;
         }
-        mini.hidden = false;
+        if (mini.hidden) mini.hidden = false;
 
-        const ctx = mini.getContext('2d');
+        const ctx = ctxMiniCanvas || (ctxMiniCanvas = mini.getContext('2d'));
         if (!ctx) return;
         const sx = targetW / Math.max(1, mapa.width);
         const sy = targetH / Math.max(1, mapa.height);
         const field = dibujo.field || { left: 80, right: mapa.width - 80, top: 40, bottom: mapa.height - 40 };
-
-        ctx.clearRect(0, 0, targetW, targetH);
-
-        // Fondo de radar táctico estilo FIFA (translúcido sobre el césped)
-        ctx.fillStyle = 'rgba(10, 12, 18, 0.24)';
-        ctx.fillRect(0, 0, targetW, targetH);
-
-        const fx = field.left * sx;
-        const fy = field.top * sy;
-        const fw = (field.right - field.left) * sx;
-        const fh = (field.bottom - field.top) * sy;
-
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.fillRect(fx, fy, fw, fh);
-
-        // Líneas de la cancha
-        ctx.strokeStyle = 'rgba(248, 250, 252, 0.42)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(fx, fy, fw, fh);
-
-        const cx = (mapa.width / 2) * sx;
-        const cy = (mapa.height / 2) * sy;
-        ctx.beginPath();
-        ctx.moveTo(cx, fy);
-        ctx.lineTo(cx, fy + fh);
-        ctx.stroke();
-
-        const radioCentro = Math.max(6, (mapa.radioSaque || mapa.width * 0.085) * sx);
-        ctx.beginPath();
-        ctx.arc(cx, cy, radioCentro, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Arcos
         const gTop = (dibujo.goalTop || (mapa.height * 0.35)) * sy;
         const gBot = (dibujo.goalBottom || (mapa.height * 0.65)) * sy;
-        const prof = Math.max(4, (mapa.profundidadArco || 45) * sx);
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
-        ctx.fillRect(fx - prof, gTop, prof, gBot - gTop);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-        ctx.fillRect(fx + fw, gTop, prof, gBot - gTop);
-        ctx.strokeRect(fx - prof, gTop, prof, gBot - gTop);
-        ctx.strokeRect(fx + fw, gTop, prof, gBot - gTop);
+        const claveBase = `${mapa.id}|${targetW}|${targetH}|${field.left}|${field.right}|${field.top}|${field.bottom}|${gTop.toFixed(1)}|${gBot.toFixed(1)}`;
 
-        // Power-ups activos
-        (dibujo.activePowerUps || []).forEach(pu => {
-            ctx.beginPath();
-            ctx.arc(pu.x * sx, pu.y * sy, 2.5, 0, Math.PI * 2);
+        if (cacheMinimapaClave !== claveBase) {
+            cacheMinimapaClave = claveBase;
+            cacheMinimapaBase.width = targetW;
+            cacheMinimapaBase.height = targetH;
+            const bctx = cacheMinimapaBase.getContext('2d');
+            if (bctx) {
+                bctx.clearRect(0, 0, targetW, targetH);
+                bctx.fillStyle = 'rgba(10, 12, 18, 0.24)';
+                bctx.fillRect(0, 0, targetW, targetH);
+
+                const fx = field.left * sx;
+                const fy = field.top * sy;
+                const fw = (field.right - field.left) * sx;
+                const fh = (field.bottom - field.top) * sy;
+
+                bctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+                bctx.fillRect(fx, fy, fw, fh);
+
+                bctx.strokeStyle = 'rgba(248, 250, 252, 0.42)';
+                bctx.lineWidth = 1.2;
+                bctx.strokeRect(fx, fy, fw, fh);
+
+                const cx = (mapa.width / 2) * sx;
+                const cy = (mapa.height / 2) * sy;
+                bctx.beginPath();
+                bctx.moveTo(cx, fy);
+                bctx.lineTo(cx, fy + fh);
+                bctx.stroke();
+
+                const radioCentro = Math.max(6, (mapa.radioSaque || mapa.width * 0.085) * sx);
+                bctx.beginPath();
+                bctx.arc(cx, cy, radioCentro, 0, Math.PI * 2);
+                bctx.stroke();
+
+                const prof = Math.max(4, (mapa.profundidadArco || 45) * sx);
+                bctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+                bctx.fillRect(fx - prof, gTop, prof, gBot - gTop);
+                bctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+                bctx.fillRect(fx + fw, gTop, prof, gBot - gTop);
+                bctx.strokeRect(fx - prof, gTop, prof, gBot - gTop);
+                bctx.strokeRect(fx + fw, gTop, prof, gBot - gTop);
+            }
+        }
+
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(cacheMinimapaBase, 0, 0);
+
+        const activePowerUps = dibujo.activePowerUps;
+        if (activePowerUps && activePowerUps.length) {
             ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
+            ctx.beginPath();
+            for (let i = 0; i < activePowerUps.length; i += 1) {
+                const pu = activePowerUps[i];
+                const px = pu.x * sx;
+                const py = pu.y * sy;
+                ctx.moveTo(px + 2.5, py);
+                ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+            }
             ctx.fill();
-        });
+        }
 
-        // Jugadores
-        (dibujo.players || []).forEach(p => {
-            const px = p.x * sx;
-            const py = p.y * sy;
-            const radio = p.esVos ? 4.4 : 3.5;
-            if (p.esVos) {
+        const players = dibujo.players;
+        if (players && players.length) {
+            for (let i = 0; i < players.length; i += 1) {
+                const p = players[i];
+                const px = p.x * sx;
+                const py = p.y * sy;
+                const radio = p.esVos ? 4.4 : 3.5;
+                if (p.esVos) {
+                    ctx.beginPath();
+                    ctx.arc(px, py, radio + 2.2, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#ec4899';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
                 ctx.beginPath();
-                ctx.arc(px, py, radio + 2.2, 0, Math.PI * 2);
-                ctx.strokeStyle = '#ec4899';
-                ctx.lineWidth = 1.5;
+                ctx.arc(px, py, radio, 0, Math.PI * 2);
+                ctx.fillStyle = p.practica ? '#ffffff' : (p.equipo === 'red' ? '#f43f5e' : '#38bdf8');
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.1;
                 ctx.stroke();
             }
-            ctx.beginPath();
-            ctx.arc(px, py, radio, 0, Math.PI * 2);
-            ctx.fillStyle = p.practica ? '#ffffff' : (p.equipo === 'red' ? '#f43f5e' : '#38bdf8');
-            ctx.fill();
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1.1;
-            ctx.stroke();
-        });
+        }
 
-        // Pelotas extra de práctica
-        (dibujo.extraBalls || []).forEach(eb => {
-            ctx.beginPath();
-            ctx.arc(eb.x * sx, eb.y * sy, 2.8, 0, Math.PI * 2);
-            ctx.fillStyle = eb.color || '#38bdf8';
-            ctx.fill();
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-        });
+        const extraBalls = dibujo.extraBalls;
+        if (extraBalls && extraBalls.length) {
+            for (let i = 0; i < extraBalls.length; i += 1) {
+                const eb = extraBalls[i];
+                ctx.beginPath();
+                ctx.arc(eb.x * sx, eb.y * sy, 2.8, 0, Math.PI * 2);
+                ctx.fillStyle = eb.color || '#38bdf8';
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+        }
 
-        // Pelota
         if (dibujo.ball) {
             ctx.beginPath();
             ctx.arc(dibujo.ball.x * sx, dibujo.ball.y * sy, 3.1, 0, Math.PI * 2);
@@ -3716,8 +5129,14 @@
         if (!estado.salaId || $('dialogoClave').open || $('dialogoImportarHbs').open || ($('dialogoClubes') && $('dialogoClubes').open)) return;
         const enTexto = escribiendo(evento.target);
         if (evento.code === 'Escape') {
-            if (enTexto) evento.target.blur();
-            else if (estado.replay && estado.replay.esHighlightPostPartido) {
+            if (enTexto) {
+                evento.target.blur();
+                if (window.ChatEstadoOnline && window.ChatEstadoOnline.alPresionarEscapeEnChat(estado.chat)) {
+                    sincronizarUiChat();
+                }
+            } else if (formacionMenuAbierto) {
+                cerrarMenuFormacion();
+            } else if (estado.replay && estado.replay.esHighlightPostPartido) {
                 cerrarHighlightPostPartido();
             } else {
                 const proximoVisible = !estado.panelVisible;
@@ -3733,7 +5152,7 @@
         if (enTexto) return;
         if (evento.code === 'Enter') {
             evento.preventDefault();
-            $('chatTexto').focus();
+            abrirChatPanel({ enfocar: true, porAtajo: true });
             return;
         }
         const numero = evento.code.match(/^(?:Digit|Numpad)([0-7])$/);
@@ -3827,5 +5246,5 @@
     }
     actualizarEstadoBody();
     cargarCatalogoHbs();
-    requestAnimationFrame(bucle);
+    if (estado.sala) programarBucle();
 })();

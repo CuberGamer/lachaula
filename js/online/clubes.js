@@ -9,14 +9,17 @@
  */
 (function (global) {
     const TAMANOS_JUGADORES = [
-        { id: '1v1', etiqueta: '1', nombre: '1 vs 1', factor: 0.72, maxSugerido: 2 },
-        { id: '2v2', etiqueta: '2', nombre: '2 vs 2', factor: 0.88, maxSugerido: 4 },
-        { id: '3v3', etiqueta: '3', nombre: '3 vs 3', factor: 1.0, maxSugerido: 6 },
-        { id: '4v4', etiqueta: '4', nombre: '4 vs 4', factor: 1.35, maxSugerido: 8 },
-        { id: '5v5', etiqueta: '5', nombre: '5 vs 5', factor: 1.68, maxSugerido: 10 },
-        { id: '6v6', etiqueta: '6', nombre: '6 vs 6', factor: 2.05, maxSugerido: 12 },
-        { id: '7v7', etiqueta: '7', nombre: '7 vs 7', factor: 2.45, maxSugerido: 14 },
-        { id: '11v11', etiqueta: '+', nombre: '11 vs 11', factor: 3.0, maxSugerido: 22 }
+        { id: '1v1', etiqueta: '1', nombre: '1 vs 1', metros: '18×9m', largoM: 18, anchoM: 9, factor: 0.72, factorX: 0.72, aspecto: 2.0, factorGoal: 0.84, maxSugerido: 2 },
+        { id: '2v2', etiqueta: '2', nombre: '2 vs 2', metros: '24×12m', largoM: 24, anchoM: 12, factor: 0.88, factorX: 0.88, aspecto: 2.0, factorGoal: 0.92, maxSugerido: 4 },
+        { id: '3v3', etiqueta: '3', nombre: '3 vs 3', metros: '28×14m', largoM: 28, anchoM: 14, factor: 1.0, factorX: 1.0, aspecto: null, factorGoal: 1.0, maxSugerido: 6 },
+        { id: '4v4', etiqueta: '4', nombre: '4 vs 4', metros: '34×17m', largoM: 34, anchoM: 17, factor: 1.25, factorX: 1.22, aspecto: 2.0, factorGoal: 1.16, maxSugerido: 8 },
+        { id: '5v5', etiqueta: '5', nombre: '5 vs 5', metros: '40×20m', largoM: 40, anchoM: 20, factor: 1.51, factorX: 1.45, aspecto: 2.0, factorGoal: 1.32, maxSugerido: 10 },
+        { id: '6v6', etiqueta: '6', nombre: '6 vs 6', metros: '48×24m', largoM: 48, anchoM: 24, factor: 1.80, factorX: 1.74, aspecto: 1.98, factorGoal: 1.52, maxSugerido: 12 },
+        { id: '7v7', etiqueta: '7', nombre: '7 vs 7', metros: '56×29m', largoM: 56, anchoM: 29, factor: 2.08, factorX: 2.02, aspecto: 1.96, factorGoal: 1.72, maxSugerido: 14 },
+        { id: '8v8', etiqueta: '8', nombre: '8 vs 8', metros: '65×34m', largoM: 65, anchoM: 34, factor: 2.42, factorX: 2.35, aspecto: 1.94, factorGoal: 1.92, maxSugerido: 16 },
+        { id: '9v9', etiqueta: '9', nombre: '9 vs 9', metros: '78×41m', largoM: 78, anchoM: 41, factor: 2.90, factorX: 2.82, aspecto: 1.92, factorGoal: 2.18, maxSugerido: 18 },
+        { id: '10v10', etiqueta: '10', nombre: '10 vs 10', metros: '92×48m', largoM: 92, anchoM: 48, factor: 3.42, factorX: 3.32, aspecto: 1.91, factorGoal: 2.44, maxSugerido: 20 },
+        { id: '11v11', etiqueta: '11', nombre: '11 vs 11', metros: '105×55m', largoM: 105, anchoM: 55, factor: 3.92, factorX: 3.81, aspecto: 1.91, factorGoal: 2.70, maxSugerido: 22 }
     ];
 
     const CAMISETA_PRACTICA = {
@@ -524,120 +527,152 @@
             name: 'La Bombonera',
             club: 'Boca Juniors',
             clubId: 'boca',
+            estadioEstilo: 'bombonera',
             category: 'Clubes',
             theme: 'haxball',
-            bg: '#5c7c46',
-            fieldColor: '#52733d',
-            lineColor: '#fde047',
-            goalBg: '#0f2c67',
-            width: 920,
-            height: 440,
-            goalHeight: 132
+            bg: '#4e773b',
+            fieldColor: '#568142',
+            lineColor: '#ffffff',
+            goalBg: 'rgba(15, 44, 103, 0.38)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_mataderos',
             name: 'República de Mataderos',
             club: 'Nueva Chicago',
             clubId: 'chicago',
+            estadioEstilo: 'mataderos',
             category: 'Clubes',
             theme: 'haxball',
-            bg: '#3f6e39',
-            fieldColor: '#366031',
+            bg: '#4a7337',
+            fieldColor: '#527c3e',
             lineColor: '#ffffff',
-            goalBg: '#111827',
-            width: 900,
-            height: 430,
-            goalHeight: 128
+            goalBg: 'rgba(17, 24, 39, 0.38)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_monumental',
             name: 'Mâs Monumental',
             club: 'River Plate',
             clubId: 'river',
+            estadioEstilo: 'monumental',
             category: 'Clubes',
             theme: 'haxball',
-            bg: '#64854d',
-            fieldColor: '#597943',
+            bg: '#4f783d',
+            fieldColor: '#578344',
             lineColor: '#ffffff',
-            goalBg: '#991b1b',
-            width: 1020,
-            height: 490,
-            goalHeight: 142
+            goalBg: 'rgba(153, 27, 27, 0.34)',
+            width: 1380,
+            height: 760,
+            margenX: 300,
+            margenY: 185,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_bernabeu',
             name: 'Santiago Bernabéu',
             club: 'Real Madrid',
             clubId: 'realmadrid',
+            estadioEstilo: 'bernabeu',
             category: 'Clubes',
-            theme: 'champions',
-            bg: '#1c5a41',
-            fieldColor: '#15803d',
+            theme: 'haxball',
+            bg: '#4c793c',
+            fieldColor: '#538443',
             lineColor: '#ffffff',
-            goalBg: '#1e3a8a',
-            width: 1040,
-            height: 500,
-            goalHeight: 144
+            goalBg: 'rgba(30, 58, 138, 0.34)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_campnou',
             name: 'Camp Nou',
             club: 'FC Barcelona',
             clubId: 'barcelona',
+            estadioEstilo: 'campnou',
             category: 'Clubes',
-            theme: 'champions',
-            bg: '#1c516b',
-            fieldColor: '#166534',
-            lineColor: '#f8fafc',
-            goalBg: '#7f1d1d',
-            width: 1040,
-            height: 500,
-            goalHeight: 144
+            theme: 'haxball',
+            bg: '#4d7a3d',
+            fieldColor: '#558644',
+            lineColor: '#ffffff',
+            goalBg: 'rgba(127, 29, 29, 0.34)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_oldtrafford',
             name: 'Old Trafford',
             club: 'Manchester Utd',
             clubId: 'manutd',
+            estadioEstilo: 'oldtrafford',
             category: 'Clubes',
             theme: 'haxball',
-            bg: '#4d7740',
-            fieldColor: '#436b37',
-            lineColor: '#fef2f2',
-            goalBg: '#7f1d1d',
-            width: 980,
-            height: 470,
-            goalHeight: 138
+            bg: '#497639',
+            fieldColor: '#50803f',
+            lineColor: '#ffffff',
+            goalBg: 'rgba(127, 29, 29, 0.34)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_maracana',
             name: 'Maracaná',
             club: 'Flamengo / Brasil',
             clubId: 'flamengo',
+            estadioEstilo: 'maracana',
             category: 'Clubes',
             theme: 'haxball',
-            bg: '#5b8a42',
-            fieldColor: '#4f7a38',
-            lineColor: '#fef08a',
-            goalBg: '#14532d',
-            width: 1060,
-            height: 510,
-            goalHeight: 146
+            bg: '#517e3f',
+            fieldColor: '#588945',
+            lineColor: '#ffffff',
+            goalBg: 'rgba(20, 83, 45, 0.34)',
+            width: 1380,
+            height: 760,
+            margenX: 300,
+            margenY: 185,
+            escala: 1.24,
+            goalHeight: 140
         },
         {
             id: 'estadio_sansiro',
             name: 'San Siro',
             club: 'AC Milan / Inter',
             clubId: 'acmilan',
+            estadioEstilo: 'sansiro',
             category: 'Clubes',
-            theme: 'champions',
-            bg: '#1f2937',
-            fieldColor: '#166534',
-            lineColor: '#e2e8f0',
-            goalBg: '#111827',
-            width: 990,
-            height: 475,
-            goalHeight: 138
+            theme: 'haxball',
+            bg: '#4a763a',
+            fieldColor: '#518140',
+            lineColor: '#ffffff',
+            goalBg: 'rgba(17, 24, 39, 0.36)',
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
+            escala: 1.24,
+            goalHeight: 140
         }
     ];
 
@@ -656,7 +691,86 @@
     }
 
     function obtenerTamanoJugadores(id) {
-        return TAMANOS_JUGADORES.find(t => t.id === id) || TAMANOS_JUGADORES[2];
+        return TAMANOS_JUGADORES.find(t => t.id === id)
+            || TAMANOS_JUGADORES.find(t => t.id === '5v5')
+            || TAMANOS_JUGADORES[4];
+    }
+
+    function calcularEscalaMapa(base, tamanoObj) {
+        const tam = tamanoObj || obtenerTamanoJugadores('5v5');
+        const factor = Number(tam.factor) || 1;
+        const baseWidth = Number(base && base.width) || 840;
+        const baseHeight = Number(base && base.height) || 400;
+        const baseEscala = Number.isFinite(base && base.escala) && base.escala > 0
+            ? base.escala
+            : Math.min(1.65, Math.max(1, Math.sqrt((baseWidth * baseHeight) / (840 * 400))));
+        return Number((baseEscala * Math.min(1.32, Math.max(0.92, 0.86 + factor * 0.14))).toFixed(3));
+    }
+
+    function calcularDimensionesMapa(base, tamanoObj) {
+        const tam = tamanoObj || obtenerTamanoJugadores('5v5');
+        const fx = Number(tam.factorX || tam.factor) || 1;
+        const baseWidth = Number(base && base.width) || 840;
+        const baseHeight = Number(base && base.height) || 400;
+        const baseMargenX = Number.isFinite(base && base.margenX) ? base.margenX : 80;
+        const baseMargenY = Number.isFinite(base && base.margenY) ? base.margenY : 40;
+        const baseFieldW = Math.max(120, baseWidth - baseMargenX * 2);
+        const baseFieldH = Math.max(80, baseHeight - baseMargenY * 2);
+        const baseRatio = baseFieldW / baseFieldH;
+
+        const fieldW = Math.round(baseFieldW * fx);
+        const fieldH = (tam.aspecto && baseRatio < 2.5)
+            ? Math.round(fieldW / tam.aspecto)
+            : Math.round(baseFieldH * fx);
+        const fy = fieldH / baseFieldH;
+
+        const factorGoal = Number(tam.factorGoal || tam.factor) || 1;
+        const goalHeight = Math.min(
+            Math.round(fieldH * 0.65),
+            Math.round((Number(base && base.goalHeight) || 120) * factorGoal)
+        );
+        const escala = calcularEscalaMapa(base, tam);
+
+        const esOvalo = Boolean(base && (base.estadioEstilo === 'monumental' || base.estadioEstilo === 'maracana'));
+        let margenX;
+        let margenY;
+        if (tam.id === '3v3') {
+            margenX = baseMargenX;
+            margenY = baseMargenY;
+        } else if (esOvalo) {
+            const ratioOvalo = 1.82;
+            const apron = 14 * escala;
+            const prof = (Number.isFinite(base && base.profundidadArco) ? base.profundidadArco : 45) * escala;
+            const hw = fieldW / 2 + apron + 10 * escala;
+            const hh = fieldH / 2 + apron + 8 * escala;
+            const gw = fieldW / 2 + prof + 8 * escala;
+            const gh = goalHeight / 2 + 8 * escala;
+            const rxIn = Math.max(Math.hypot(hw, hh * ratioOvalo), Math.hypot(gw, gh * ratioOvalo)) * 1.03;
+            const ryIn = rxIn / ratioOvalo;
+            const standY = Math.max(54 * escala, Math.round(78 * Math.sqrt(fx * fy) * 0.55));
+            const standX = Math.round(standY * ratioOvalo);
+            const totalW = Math.round((rxIn + standX + 10 * escala) * 2);
+            const totalH = Math.round((ryIn + standY + 8 * escala) * 2);
+            margenX = Math.round((totalW - fieldW) / 2);
+            margenY = Math.round((totalH - fieldH) / 2);
+        } else {
+            const margenScale = Math.max(0.75, Math.min(2.1, 0.72 + Math.sqrt(fx * fy) * 0.30));
+            margenX = Math.round(baseMargenX * margenScale);
+            margenY = Math.round(baseMargenY * margenScale);
+        }
+
+        return {
+            width: fieldW + margenX * 2,
+            height: fieldH + margenY * 2,
+            fieldW,
+            fieldH,
+            margenX,
+            margenY,
+            goalHeight,
+            escala,
+            fx,
+            fy
+        };
     }
 
     function crearEscudoSvgDataUrl(club) {
@@ -839,6 +953,8 @@
         obtenerClub,
         obtenerEscudoUrl,
         obtenerTamanoJugadores,
+        calcularEscalaMapa,
+        calcularDimensionesMapa,
         crearEscudoSvgDataUrl,
         resolverColoresEquipos,
         colorTituloClub,

@@ -76,8 +76,9 @@ test('crearMotorPartido ejecuta saque inicial aleatorio y saque posterior para e
     p.fisica.lastTouch = 'j2';
 
     // Avanzar ticks hasta cruzar DURACION_GOL_MS y pasar al siguiente saque
-    for (let i = 0; i < 200 && p.fase !== 'SAQUE'; i += 1) {
+    for (let i = 0; i < 200 && (p.fase === 'GOL' || p.marcador.blue === 0 || !p.fisica.waitingForKickOff); i += 1) {
         motor.procesarTick({ sala });
+        if (p.fase === 'SAQUE' && p.marcador.blue === 1) break;
     }
 
     assert.equal(p.marcador.blue, 1);

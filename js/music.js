@@ -276,8 +276,25 @@
     /* PROGRESO */
     /* ========================= */
 
+    let ultimoGuardadoTiempo = 0;
+    function guardarTiempoActual(forzar = false) {
+        const ahora = performance.now ? performance.now() : Date.now();
+        if (!forzar && ahora - ultimoGuardadoTiempo < 3000) return;
+        ultimoGuardadoTiempo = ahora;
+        try {
+            localStorage.setItem(KEY_TIME, String(audio.currentTime || 0));
+        } catch (err) {
+            // Ignorar errores de almacenamiento
+        }
+    }
+
     audio.addEventListener('timeupdate', () => {
-        localStorage.setItem(KEY_TIME, audio.currentTime);
+        guardarTiempoActual(false);
+    });
+
+    window.addEventListener('pagehide', () => guardarTiempoActual(true));
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) guardarTiempoActual(true);
     });
 
     audio.addEventListener('ended', siguiente);

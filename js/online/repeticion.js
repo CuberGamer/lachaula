@@ -33,6 +33,14 @@
         return x * x * (3 - 2 * x);
     }
 
+    function round2(n) {
+        return Math.round(n * 100) / 100;
+    }
+
+    function round1(n) {
+        return Math.round(n * 10) / 10;
+    }
+
     /**
      * Captura un cuadro compacto del estado físico actual para guardarlo en el buffer.
      */
@@ -43,32 +51,39 @@
             ? global.FisicaHaxball.codigoPoderes
             : (p => p.activePower || '');
 
+        const activePU = f.activePowerUps;
+        const u = activePU && activePU.length
+            ? activePU.map(p => [round1(p.x), round1(p.y), p.type, round1(p.r)])
+            : [];
+        const players = f.players;
+        const nPlayers = players.length;
+        const j = new Array(nPlayers);
+        for (let idx = 0; idx < nPlayers; idx += 1) {
+            const p = players[idx];
+            j[idx] = [
+                p.id,
+                round2(p.x),
+                round2(p.y),
+                round2(p.r),
+                p.pateando ? 1 : 0,
+                codigoPoderes(p)
+            ];
+        }
+
         return {
             tick: partido.tick,
             b: [
-                Number(f.ball.x.toFixed(2)),
-                Number(f.ball.y.toFixed(2)),
-                Number(f.ball.r.toFixed(2)),
-                Number((f.ball.vx || 0).toFixed(2)),
-                Number((f.ball.vy || 0).toFixed(2))
+                round2(f.ball.x),
+                round2(f.ball.y),
+                round2(f.ball.r),
+                round2(f.ball.vx || 0),
+                round2(f.ball.vy || 0)
             ],
-            u: (f.activePowerUps || []).map(p => [
-                Number(p.x.toFixed(1)),
-                Number(p.y.toFixed(1)),
-                p.type,
-                Number(p.r.toFixed(1))
-            ]),
+            u,
             i: f.lastPowerImpact
-                ? [f.lastPowerImpact.id, Number(f.lastPowerImpact.x.toFixed(1)), Number(f.lastPowerImpact.y.toFixed(1))]
+                ? [f.lastPowerImpact.id, round1(f.lastPowerImpact.x), round1(f.lastPowerImpact.y)]
                 : null,
-            j: f.players.map(p => [
-                p.id,
-                Number(p.x.toFixed(2)),
-                Number(p.y.toFixed(2)),
-                Number(p.r.toFixed(2)),
-                p.pateando ? 1 : 0,
-                codigoPoderes(p)
-            ])
+            j
         };
     }
 
@@ -280,7 +295,38 @@
 
         if (a === b || t <= 0) return a;
 
-        const mapaPrev = new Map((a.j || []).map(row => [row[0], row]));
+        const aj = a.j || [];
+        const bj = b.j || [];
+        const nB = bj.length;
+        const nA = aj.length;
+        const jOut = new Array(nB);
+        const halfT = t < 0.5;
+        for (let idx = 0; idx < nB; idx += 1) {
+            const row = bj[idx];
+            const id = row[0];
+            let prev = idx < nA && aj[idx][0] === id ? aj[idx] : null;
+            if (!prev) {
+                for (let k = 0; k < nA; k += 1) {
+                    if (aj[k][0] === id) {
+                        prev = aj[k];
+                        break;
+                    }
+                }
+            }
+            if (!prev) {
+                jOut[idx] = row;
+            } else {
+                jOut[idx] = [
+                    id,
+                    lerp(prev[1], row[1], t),
+                    lerp(prev[2], row[2], t),
+                    row[3],
+                    halfT ? prev[4] : row[4],
+                    halfT ? prev[5] : row[5]
+                ];
+            }
+        }
+
         return {
             tick: a.tick,
             b: [
@@ -292,18 +338,7 @@
             ],
             u: a.u || [],
             i: b.i || a.i || null,
-            j: (b.j || []).map(row => {
-                const prev = mapaPrev.get(row[0]);
-                if (!prev) return row;
-                return [
-                    row[0],
-                    lerp(prev[1], row[1], t),
-                    lerp(prev[2], row[2], t),
-                    row[3],
-                    t < 0.5 ? prev[4] : row[4],
-                    t < 0.5 ? prev[5] : row[5]
-                ];
-            })
+            j: jOut
         };
     }
 

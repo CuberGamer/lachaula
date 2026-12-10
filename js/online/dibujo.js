@@ -29,13 +29,32 @@
         const context = canvas.getContext('2d');
         let efectosVisuales = crearEfectosVisuales();
         let cacheHbs = null;
+        let cacheEstadio = null;
+        let cacheTemaBase = null;
+        let cacheTemaLineas = null;
+        const cacheCamisetas = new Map();
+        const cacheLuminancia = new Map();
+        let lastNumFontPx = -1;
+        let lastNumFontStr = '';
+        let lastNameFontPx = -1;
+        let lastNameFontStr = '';
+        let lastPowerFontPx = -1;
+        let lastPowerFontStr = '';
 
-        function dibujarFondoTematico(mapa, timestamp) {
-            const time = timestamp * 0.001;
+        function crearCanvasOffscreen(w, h) {
+            const offScale = Math.min(1, 2560 / Math.max(1, w));
+            const off = document.createElement('canvas');
+            off.width = Math.max(1, Math.round(w * offScale));
+            off.height = Math.max(1, Math.round(h * offScale));
+            const offCtx = off.getContext('2d');
+            if (offCtx && offScale !== 1) offCtx.scale(offScale, offScale);
+            return { off, offCtx };
+        }
+
+        function dibujarFondoGradiente(ctx, mapa) {
             const width = mapa.width;
             const height = mapa.height;
-
-            const gradient = context.createRadialGradient(width / 2, height / 2, 30, width / 2, height / 2, Math.max(width, height));
+            const gradient = ctx.createRadialGradient(width * 0.5, height * 0.5, 30, width * 0.5, height * 0.5, Math.max(width, height));
             switch (mapa.theme) {
                 case 'haxball': gradient.addColorStop(0, mapa.bg); gradient.addColorStop(1, mapa.bg); break;
                 case 'frozen': gradient.addColorStop(0, '#bfe8ff'); gradient.addColorStop(1, '#1d4ed8'); break;
@@ -49,125 +68,124 @@
                 case 'volcanic': gradient.addColorStop(0, '#8b2f1c'); gradient.addColorStop(1, '#160b0b'); break;
                 default: gradient.addColorStop(0, '#1f2937'); gradient.addColorStop(1, '#050813'); break;
             }
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+        }
 
-            context.fillStyle = gradient;
-            context.fillRect(0, 0, width, height);
+        function dibujarFondoTematicoAnimacion(mapa, timestamp) {
+            const theme = mapa.theme;
+            if (theme === 'haxball') return;
+            const time = timestamp * 0.001;
+            const width = mapa.width;
+            const height = mapa.height;
+            const twoPi = Math.PI * 2;
 
-            if (mapa.theme === 'classic') {
+            if (theme === 'classic') {
+                context.fillStyle = 'rgba(255,255,255,0.14)';
                 for (let i = 0; i < 14; i++) {
                     const x = ((i * 91 + time * 18) % (width + 50)) - 25;
                     const y = ((i * 53 + time * 14) % (height + 30)) - 15;
-                    context.fillStyle = `rgba(255,255,255,${0.08 + (i % 4) * 0.04})`;
                     context.fillRect(x, y, 4, 4);
                 }
-            }
-
-            if (mapa.theme === 'street') {
+            } else if (theme === 'street') {
+                context.fillStyle = 'rgba(255, 159, 67, 0.14)';
                 for (let i = -2; i < 12; i++) {
                     const offset = (time * 120 + i * 120) % (width + 200);
-                    context.fillStyle = `rgba(255, 159, 67, ${0.10 + (i % 3) * 0.05})`;
                     context.fillRect(offset - 90, 0, 28, height);
                 }
-            }
-
-            if (mapa.theme === 'frozen') {
+            } else if (theme === 'frozen') {
+                context.fillStyle = 'rgba(255,255,255,0.7)';
+                context.beginPath();
                 for (let i = 0; i < 28; i++) {
                     const x = ((i * 113 + time * 28) % (width + 40)) - 20;
                     const y = ((i * 71 + time * (18 + (i % 3) * 7)) % (height + 30)) - 15;
-                    context.fillStyle = `rgba(255,255,255,${0.55 + (i % 5) * 0.08})`;
-                    context.beginPath();
-                    context.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-                    context.fill();
+                    const r = 2 + (i % 3);
+                    context.moveTo(x + r, y);
+                    context.arc(x, y, r, 0, twoPi);
                 }
-            }
-
-            if (mapa.theme === 'desert') {
+                context.fill();
+            } else if (theme === 'desert') {
+                context.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+                context.lineWidth = 2;
+                context.beginPath();
                 for (let i = 0; i < 10; i++) {
                     const y = height * 0.2 + i * (height / 10);
-                    context.beginPath();
                     context.moveTo(-15, y + 18);
-                    for (let x = -15; x <= width + 15; x += 22) {
+                    for (let x = -15; x <= width + 15; x += 26) {
                         const wave = Math.sin((x * 0.04) + time * 1.2 + i) * 16;
                         context.lineTo(x, y + wave);
                     }
-                    context.strokeStyle = `rgba(245, 158, 11, ${0.18 + i * 0.04})`;
-                    context.lineWidth = 2;
-                    context.stroke();
                 }
-            }
-
-            if (mapa.theme === 'champions') {
+                context.stroke();
+            } else if (theme === 'champions') {
+                context.fillStyle = 'rgba(255,255,255,0.06)';
                 for (let i = 0; i < 8; i++) {
                     const x = ((i * 170 + time * 80) % (width + 160)) - 80;
-                    context.fillStyle = `rgba(255,255,255,${0.04 + (i % 3) * 0.02})`;
                     context.fillRect(x, 0, 34, height);
                 }
-            }
-
-            if (mapa.theme === 'cyberpunk') {
+            } else if (theme === 'cyberpunk') {
+                context.strokeStyle = 'rgba(0,255,204,0.26)';
+                context.beginPath();
                 for (let i = 0; i < 12; i++) {
                     const y = (i * 56 + time * 35) % (height + 35);
-                    context.strokeStyle = `rgba(0,255,204,${0.12 + i * 0.03})`;
-                    context.beginPath();
                     context.moveTo(0, y);
                     context.lineTo(width, y + Math.sin(time + i) * 10);
-                    context.stroke();
                 }
-            }
-
-            if (mapa.theme === 'micro') {
+                context.stroke();
+            } else if (theme === 'micro') {
+                context.fillStyle = 'rgba(251, 191, 36, 0.26)';
+                context.beginPath();
                 for (let i = 0; i < 24; i++) {
                     const x = ((i * 55 + time * 26) % (width + 20)) - 10;
                     const y = ((i * 41 + time * 16) % (height + 20)) - 10;
-                    context.fillStyle = `rgba(251, 191, 36, ${0.18 + (i % 4) * 0.06})`;
-                    context.beginPath();
-                    context.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-                    context.fill();
+                    const r = 2 + (i % 3);
+                    context.moveTo(x + r, y);
+                    context.arc(x, y, r, 0, twoPi);
                 }
-            }
-
-            if (mapa.theme === 'titan') {
+                context.fill();
+            } else if (theme === 'titan') {
+                context.strokeStyle = 'rgba(245, 158, 11, 0.16)';
+                context.lineWidth = 2;
+                context.beginPath();
                 for (let i = 0; i < 6; i++) {
                     const radius = 110 + i * 40 + Math.sin(time + i) * 20;
                     const x = width * 0.5 + Math.sin(time * 0.7 + i) * (width * 0.25);
                     const y = height * 0.5 + Math.cos(time * 0.8 + i) * (height * 0.18);
-                    context.beginPath();
-                    context.arc(x, y, radius, 0, Math.PI * 2);
-                    context.strokeStyle = `rgba(245, 158, 11, ${0.08 + i * 0.03})`;
-                    context.lineWidth = 2;
-                    context.stroke();
+                    context.moveTo(x + radius, y);
+                    context.arc(x, y, radius, 0, twoPi);
                 }
-            }
-
-            if (mapa.theme === 'tunnel') {
+                context.stroke();
+            } else if (theme === 'tunnel') {
+                context.strokeStyle = 'rgba(186, 230, 253, 0.30)';
+                context.beginPath();
                 for (let i = 0; i < 9; i++) {
                     const offset = ((time * 80 + i * 90) % (width + 60)) - 30;
-                    context.strokeStyle = `rgba(186, 230, 253, ${0.16 + i * 0.04})`;
-                    context.beginPath();
                     context.moveTo(offset, height * 0.2);
                     context.lineTo(offset + 80, height * 0.8);
-                    context.stroke();
                 }
-            }
-
-            if (mapa.theme === 'volcanic') {
+                context.stroke();
+            } else if (theme === 'volcanic') {
+                context.fillStyle = 'rgba(251, 146, 60, 0.28)';
+                context.beginPath();
                 for (let i = 0; i < 24; i++) {
                     const x = ((i * 91 + time * 42) % (width + 30)) - 15;
                     const y = ((i * 64 + time * (18 + (i % 2) * 12)) % (height + 28)) - 14;
-                    context.fillStyle = `rgba(251, 146, 60, ${0.18 + (i % 3) * 0.08})`;
-                    context.beginPath();
-                    context.arc(x, y, 2 + (i % 4), 0, Math.PI * 2);
-                    context.fill();
+                    const r = 2 + (i % 4);
+                    context.moveTo(x + r, y);
+                    context.arc(x, y, r, 0, twoPi);
                 }
+                context.fill();
             }
         }
 
-        function dibujarEfectosCancha(estado) {
+        function dibujarEfectosCancha(estado, timestamp) {
             const mapa = estado.mapa;
+            if (mapa.theme === 'haxball') return;
             const field = estado.field;
             const width = field.right - field.left;
             const height = field.bottom - field.top;
-            const time = performance.now() * 0.001;
+            const time = timestamp * 0.001;
+            const twoPi = Math.PI * 2;
 
             context.save();
             context.beginPath();
@@ -175,108 +193,106 @@
             context.clip();
 
             switch (mapa.theme) {
-                case 'haxball': {
-                    // Césped a franjas como el fondo "grass" de HaxBall.
-                    const franja = 64;
-                    context.fillStyle = 'rgba(0, 0, 0, .045)';
-                    for (let x = field.left; x < field.right; x += franja * 2) {
-                        context.fillRect(x, field.top, Math.min(franja, field.right - x), height);
-                    }
-                    break;
-                }
                 case 'frozen':
+                    context.fillStyle = 'rgba(255,255,255,0.58)';
+                    context.beginPath();
                     for (let i = 0; i < 45; i++) {
                         const x = field.left + ((i * 89 + time * 32) % width);
                         const y = field.top + ((i * 67 + time * (26 + (i % 4) * 8)) % height);
-                        context.fillStyle = `rgba(255,255,255,${0.35 + (i % 5) * 0.12})`;
-                        context.beginPath();
-                        context.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-                        context.fill();
+                        const r = 2 + (i % 3);
+                        context.moveTo(x + r, y);
+                        context.arc(x, y, r, 0, twoPi);
                     }
+                    context.fill();
                     break;
                 case 'desert':
+                    context.strokeStyle = 'rgba(255,255,255,0.34)';
+                    context.lineWidth = 1.5;
+                    context.beginPath();
                     for (let i = 0; i < 14; i++) {
                         const y = field.top + (i / 14) * height;
-                        context.beginPath();
                         context.moveTo(field.left, y);
-                        for (let x = field.left; x <= field.right; x += 22) {
+                        for (let x = field.left; x <= field.right; x += 26) {
                             const wave = Math.sin((x * 0.045) + time * 1.8 + i) * 10;
                             context.lineTo(x, y + wave);
                         }
-                        context.strokeStyle = `rgba(255,255,255,${0.22 + i * 0.02})`;
-                        context.lineWidth = 1.5;
-                        context.stroke();
                     }
+                    context.stroke();
                     break;
                 case 'street':
+                    context.fillStyle = 'rgba(255,255,255,0.16)';
                     for (let i = 0; i < 16; i++) {
                         const y = field.top + ((i * 61 + time * 36) % height);
-                        context.fillStyle = `rgba(255,255,255,${0.08 + (i % 5) * 0.04})`;
                         context.fillRect(field.left, y, width, 2);
                     }
                     break;
                 case 'champions':
+                    context.fillStyle = 'rgba(255,255,255,0.10)';
                     for (let i = 0; i < 9; i++) {
                         const x = field.left + ((i * 160 + time * 70) % width);
-                        context.fillStyle = `rgba(255,255,255,${0.08 + (i % 3) * 0.02})`;
                         context.fillRect(x, field.top, 18, height);
                     }
                     break;
                 case 'cyberpunk':
+                    context.fillStyle = 'rgba(0,255,204,0.28)';
                     for (let i = 0; i < 20; i++) {
                         const x = field.left + ((i * 75 + time * 170) % width);
                         const y = field.top + (i % 2) * 18 + Math.sin(time + i) * 10;
-                        context.fillStyle = `rgba(0,255,204,${0.18 + (i % 4) * 0.08})`;
                         context.fillRect(x, y, 8, height * 0.2);
                     }
                     break;
                 case 'micro':
+                    context.fillStyle = 'rgba(255,255,255,0.30)';
+                    context.beginPath();
                     for (let i = 0; i < 24; i++) {
                         const x = field.left + ((i * 31 + time * 58) % width);
                         const y = field.top + ((i * 41 + time * 28) % height);
-                        context.fillStyle = `rgba(255,255,255,${0.2 + (i % 4) * 0.08})`;
-                        context.beginPath();
-                        context.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-                        context.fill();
+                        const r = 2 + (i % 3);
+                        context.moveTo(x + r, y);
+                        context.arc(x, y, r, 0, twoPi);
                     }
+                    context.fill();
                     break;
                 case 'titan':
+                    context.strokeStyle = 'rgba(255,255,255,0.12)';
+                    context.lineWidth = 2;
+                    context.beginPath();
                     for (let i = 0; i < 7; i++) {
                         const radius = 32 + i * 14 + Math.sin(time * 1.2 + i) * 12;
                         const x = field.left + width * 0.5 + Math.sin(time * 0.8 + i) * (width * 0.2);
                         const y = field.top + height * 0.5 + Math.cos(time * 0.9 + i) * (height * 0.22);
-                        context.beginPath();
-                        context.arc(x, y, radius, 0, Math.PI * 2);
-                        context.strokeStyle = `rgba(255,255,255,${0.06 + i * 0.02})`;
-                        context.lineWidth = 2;
-                        context.stroke();
+                        context.moveTo(x + radius, y);
+                        context.arc(x, y, radius, 0, twoPi);
                     }
+                    context.stroke();
                     break;
                 case 'tunnel':
+                    context.strokeStyle = 'rgba(186,230,253,0.22)';
+                    context.beginPath();
                     for (let i = 0; i < 12; i++) {
                         const x = field.left + ((i * 90 + time * 120) % width);
-                        context.strokeStyle = `rgba(186,230,253,${0.15 + (i % 5) * 0.04})`;
-                        context.beginPath();
                         context.moveTo(x, field.top);
                         context.lineTo(x + 30, field.bottom);
-                        context.stroke();
                     }
+                    context.stroke();
                     break;
                 case 'volcanic':
+                    context.fillStyle = 'rgba(251, 146, 60, 0.26)';
+                    context.beginPath();
                     for (let i = 0; i < 32; i++) {
                         const x = field.left + ((i * 49 + time * 52) % width);
                         const y = field.top + ((i * 26 + time * 32) % height);
-                        context.fillStyle = `rgba(251, 146, 60, ${0.15 + (i % 4) * 0.08})`;
-                        context.beginPath();
-                        context.arc(x, y, 2 + (i % 4), 0, Math.PI * 2);
-                        context.fill();
+                        const r = 2 + (i % 4);
+                        context.moveTo(x + r, y);
+                        context.arc(x, y, r, 0, twoPi);
                     }
+                    context.fill();
                     break;
                 default:
+                    context.fillStyle = 'rgba(255,255,255,0.18)';
                     for (let i = 0; i < 18; i++) {
                         const x = field.left + ((i * 70 + time * 22) % width);
                         const y = field.top + ((i * 53 + time * 18) % height);
-                        context.fillStyle = `rgba(255,255,255,${0.12 + (i % 4) * 0.04})`;
                         context.fillRect(x, y, 6, 6);
                     }
             }
@@ -316,6 +332,7 @@
             const bg = mapa.bg || {};
             const cx = w / 2;
             const cy = h / 2;
+            const sHbs = Math.max(1, mapa.escalaMovil || mapa.escala || 1);
 
             const outerColor = bg.type === 'hockey'
                 ? '#555555'
@@ -329,6 +346,7 @@
                 const fw = bg.width;
                 const fh = bg.height;
                 const rad = Math.max(0, Math.min(bg.cornerRadius || 0, fw / 2, fh / 2));
+                const franja = Math.max(32, Math.round((fw / 14) / 2) * 2);
 
                 ctx.save();
                 ctx.beginPath();
@@ -340,20 +358,20 @@
                     ctx.fillStyle = bg.color || '#4a5058';
                     ctx.fillRect(fx, fy, fw, fh);
                     ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-                    for (let x = fx; x < fx + fw; x += 64) {
-                        ctx.fillRect(x, fy, 32, fh);
+                    for (let x = fx; x < fx + fw; x += franja) {
+                        ctx.fillRect(x, fy, franja * 0.5, fh);
                     }
                 } else {
                     ctx.fillStyle = bg.color || '#718c5a';
                     ctx.fillRect(fx, fy, fw, fh);
                     ctx.fillStyle = 'rgba(0, 0, 0, 0.055)';
-                    for (let x = fx; x < fx + fw; x += 64) {
-                        ctx.fillRect(x, fy, 32, fh);
+                    for (let x = fx; x < fx + fw; x += franja) {
+                        ctx.fillRect(x, fy, franja * 0.5, fh);
                     }
                 }
 
                 ctx.strokeStyle = bg.type === 'hockey' ? 'rgba(226, 232, 240, 0.45)' : '#c7e6bd';
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 3 * sHbs;
                 ctx.beginPath();
                 ctx.moveTo(cx, fy);
                 ctx.lineTo(cx, fy + fh);
@@ -377,7 +395,7 @@
                 ctx.restore();
 
                 ctx.strokeStyle = bg.type === 'hockey' ? 'rgba(226, 232, 240, 0.55)' : '#c7e6bd';
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 3 * sHbs;
                 ctx.beginPath();
                 if (ctx.roundRect) ctx.roundRect(fx, fy, fw, fh, rad);
                 else ctx.rect(fx, fy, fw, fh);
@@ -388,7 +406,7 @@
                 if (!seg.vis || !seg.color) return;
                 ctx.save();
                 ctx.strokeStyle = seg.color;
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 3 * sHbs;
                 ctx.lineCap = 'round';
                 ctx.beginPath();
                 if (seg.arc) {
@@ -409,7 +427,7 @@
                 ctx.fillStyle = disc.color;
                 ctx.fill();
                 ctx.strokeStyle = '#000';
-                ctx.lineWidth = 2;
+                ctx.lineWidth = 2 * sHbs;
                 ctx.stroke();
                 ctx.restore();
             });
@@ -419,25 +437,26 @@
             const mapa = estado.mapa;
             const w = mapa.width;
             const h = mapa.height;
-            const clave = `${mapa.id}|${w}|${h}`;
+            const clave = `${mapa.id}|${w}|${h}|${mapa.escala || 1}`;
 
             if (!cacheHbs || cacheHbs.clave !== clave) {
+                const offScale = Math.min(1, 2560 / Math.max(1, w));
                 const off = document.createElement('canvas');
-                off.width = w;
-                off.height = h;
-                renderizarCanchaHbs(off.getContext('2d'), mapa);
+                off.width = Math.max(1, Math.round(w * offScale));
+                off.height = Math.max(1, Math.round(h * offScale));
+                const offCtx = off.getContext('2d');
+                if (offCtx) {
+                    offCtx.scale(offScale, offScale);
+                    renderizarCanchaHbs(offCtx, mapa);
+                }
                 cacheHbs = { clave, canvas: off };
             }
 
             context.clearRect(0, 0, w, h);
-            context.drawImage(cacheHbs.canvas, 0, 0);
+            context.drawImage(cacheHbs.canvas, 0, 0, w, h);
         }
 
-        function dibujarCancha(estado) {
-            if (estado && estado.mapa && estado.mapa.hbs) {
-                dibujarCanchaHbs(estado);
-                return;
-            }
+        function dibujarCanchaClasicaBase(ctx, estado) {
             const mapa = estado.mapa;
             const escala = escalaDe(estado);
             const field = estado.field;
@@ -445,65 +464,238 @@
             const centerX = mapa.width / 2;
             const centerY = mapa.height / 2;
             const altoArco = estado.goalBottom - estado.goalTop;
+            const anchoCampo = field.right - field.left;
+            const altoCampo = field.bottom - field.top;
 
-            context.clearRect(0, 0, mapa.width, mapa.height);
-            dibujarFondoTematico(mapa, performance.now());
-            context.fillStyle = mapa.goalBg || '#0b1220';
-            context.fillRect(field.left - profundidad, estado.goalTop, profundidad, altoArco);
-            context.fillRect(field.right, estado.goalTop, profundidad, altoArco);
-            context.fillStyle = mapa.fieldColor || '#273444';
-            context.fillRect(field.left, field.top, field.right - field.left, field.bottom - field.top);
-            dibujarEfectosCancha(estado);
+            // Franja verde natural alrededor de las líneas (césped clásico exterior inmediato)
+            const apron = 14 * escala;
+            ctx.fillStyle = mapa.bg || '#4e773b';
+            ctx.fillRect(field.left - apron, field.top - apron, anchoCampo + apron * 2, altoCampo + apron * 2);
 
-            context.strokeStyle = mapa.lineColor || '#fff';
-            context.lineWidth = 3 * escala;
-            context.strokeRect(field.left, field.top, field.right - field.left, field.bottom - field.top);
-            context.beginPath();
-            context.moveTo(centerX, field.top);
-            context.lineTo(centerX, field.bottom);
-            context.stroke();
-            context.beginPath();
-            context.arc(centerX, centerY, mapa.radioSaque, 0, Math.PI * 2);
-            context.stroke();
-            context.beginPath();
-            context.arc(centerX, centerY, 3 * escala, 0, Math.PI * 2);
-            context.fillStyle = mapa.lineColor || '#fff';
-            context.fill();
-            dibujarRedes(estado);
+            // Fondo de los arcos y césped principal con franjas clásicas
+            ctx.fillStyle = mapa.goalBg || 'rgba(15, 23, 42, 0.36)';
+            ctx.fillRect(field.left - profundidad, estado.goalTop, profundidad, altoArco);
+            ctx.fillRect(field.right, estado.goalTop, profundidad, altoArco);
+            ctx.fillStyle = mapa.fieldColor || '#568142';
+            ctx.fillRect(field.left, field.top, anchoCampo, altoCampo);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(field.left, field.top, anchoCampo, altoCampo);
+            ctx.clip();
+            const franja = Math.max(64 * escala, anchoCampo / 18);
+            ctx.fillStyle = 'rgba(0, 0, 0, .048)';
+            for (let x = field.left; x < field.right; x += franja * 2) {
+                ctx.fillRect(x, field.top, Math.min(franja, field.right - x), altoCampo);
+            }
+            ctx.restore();
+
+            // Líneas blancas clásicas de la cancha
+            const lineColor = mapa.lineColor || '#ffffff';
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 3 * escala;
+            ctx.strokeRect(field.left, field.top, anchoCampo, altoCampo);
+            ctx.beginPath();
+            ctx.moveTo(centerX, field.top);
+            ctx.lineTo(centerX, field.bottom);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, mapa.radioSaque, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 3 * escala, 0, Math.PI * 2);
+            ctx.fillStyle = lineColor;
+            ctx.fill();
+
+            // Arcos sutiles de córner
+            const rCorner = 12 * escala;
+            ctx.lineWidth = 2 * escala;
+            [
+                [field.left, field.top, 0, Math.PI / 2],
+                [field.right, field.top, Math.PI / 2, Math.PI],
+                [field.right, field.bottom, Math.PI, Math.PI * 1.5],
+                [field.left, field.bottom, Math.PI * 1.5, Math.PI * 2]
+            ].forEach(([cx, cy, a0, a1]) => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, rCorner, a0, a1);
+                ctx.stroke();
+            });
         }
 
-        function dibujarRedes(estado) {
+        function dibujarEstadioClub(estado, animado = true, enGol = false, ahora = performance.now()) {
+            const mapa = estado.mapa;
+            const w = mapa.width;
+            const h = mapa.height;
+            const escala = escalaDe(estado);
+            const clave = `${mapa.id}|${w}|${h}|${escala}|${estado.field.left}|${estado.field.top}|${estado.goalTop}|${mapa.profundidadArco}`;
+
+            if (!cacheEstadio || cacheEstadio.clave !== clave) {
+                const { off, offCtx } = crearCanvasOffscreen(w, h);
+                if (offCtx) {
+                    global.EstadiosArte.renderizarEstadioClubBase(offCtx, mapa);
+                    dibujarCanchaClasicaBase(offCtx, estado);
+                    dibujarRedesEn(offCtx, estado);
+                }
+                cacheEstadio = { clave, canvas: off };
+            }
+
+            context.drawImage(cacheEstadio.canvas, 0, 0, w, h);
+            if (animado) {
+                global.EstadiosArte.dibujarAnimacionEstadio(context, mapa, ahora, enGol);
+            }
+        }
+
+        function dibujarLineasCanchaClasica(ctx, estado) {
+            const mapa = estado.mapa;
+            const escala = escalaDe(estado);
+            const field = estado.field;
+            const centerX = mapa.width * 0.5;
+            const centerY = mapa.height * 0.5;
+            const lineColor = mapa.lineColor || '#fff';
+
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 3 * escala;
+            ctx.strokeRect(field.left, field.top, field.right - field.left, field.bottom - field.top);
+            ctx.beginPath();
+            ctx.moveTo(centerX, field.top);
+            ctx.lineTo(centerX, field.bottom);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, mapa.radioSaque, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 3 * escala, 0, Math.PI * 2);
+            ctx.fillStyle = lineColor;
+            ctx.fill();
+        }
+
+        function dibujarCancha(estado, animado = true, enGol = false, ahora = performance.now()) {
+            if (estado && estado.mapa && estado.mapa.hbs) {
+                dibujarCanchaHbs(estado);
+                return;
+            }
+            if (estado && estado.mapa && global.EstadiosArte && global.EstadiosArte.esEstadioClub(estado.mapa)) {
+                dibujarEstadioClub(estado, animado, enGol, ahora);
+                return;
+            }
+            const mapa = estado.mapa;
+            const w = mapa.width;
+            const h = mapa.height;
+            const escala = escalaDe(estado);
+            const field = estado.field;
+            const profundidad = mapa.profundidadArco;
+            const altoArco = estado.goalBottom - estado.goalTop;
+            const esHaxball = mapa.theme === 'haxball';
+            const clave = `${mapa.id || ''}|${mapa.theme}|${mapa.bg || ''}|${mapa.fieldColor || ''}|${mapa.lineColor || ''}|${mapa.goalBg || ''}|${w}|${h}|${escala}|${field.left}|${field.top}|${estado.goalTop}|${profundidad}`;
+
+            if (!cacheTemaBase || cacheTemaBase.clave !== clave) {
+                const { off: baseOff, offCtx: baseCtx } = crearCanvasOffscreen(w, h);
+                if (baseCtx) {
+                    dibujarFondoGradiente(baseCtx, mapa);
+                    baseCtx.fillStyle = mapa.goalBg || '#0b1220';
+                    baseCtx.fillRect(field.left - profundidad, estado.goalTop, profundidad, altoArco);
+                    baseCtx.fillRect(field.right, estado.goalTop, profundidad, altoArco);
+                    baseCtx.fillStyle = mapa.fieldColor || '#273444';
+                    baseCtx.fillRect(field.left, field.top, field.right - field.left, field.bottom - field.top);
+                    if (esHaxball) {
+                        const franja = 64;
+                        baseCtx.fillStyle = 'rgba(0, 0, 0, .045)';
+                        for (let x = field.left; x < field.right; x += franja * 2) {
+                            baseCtx.fillRect(x, field.top, Math.min(franja, field.right - x), field.bottom - field.top);
+                        }
+                        dibujarLineasCanchaClasica(baseCtx, estado);
+                        dibujarRedesEn(baseCtx, estado);
+                    }
+                }
+                cacheTemaBase = { clave, canvas: baseOff };
+
+                if (!esHaxball) {
+                    const { off: linOff, offCtx: linCtx } = crearCanvasOffscreen(w, h);
+                    if (linCtx) {
+                        dibujarLineasCanchaClasica(linCtx, estado);
+                        dibujarRedesEn(linCtx, estado);
+                    }
+                    cacheTemaLineas = { clave, canvas: linOff };
+                } else {
+                    cacheTemaLineas = null;
+                }
+            }
+
+            context.drawImage(cacheTemaBase.canvas, 0, 0, w, h);
+            if (!esHaxball) {
+                if (animado) {
+                    dibujarFondoTematicoAnimacion(mapa, ahora);
+                    dibujarEfectosCancha(estado, ahora);
+                }
+                if (cacheTemaLineas && cacheTemaLineas.clave === clave) {
+                    context.drawImage(cacheTemaLineas.canvas, 0, 0, w, h);
+                }
+            }
+        }
+
+        function dibujarRedesEn(ctx, estado) {
             const { field, goalTop, goalBottom, mapa } = estado;
             const profundidad = mapa.profundidadArco;
-            context.save();
-            context.strokeStyle = '#000';
-            context.lineWidth = 2 * escalaDe(estado);
-            [
-                [field.left, field.left - profundidad],
-                [field.right, field.right + profundidad]
-            ].forEach(([boca, fondo]) => {
-                context.beginPath();
-                context.moveTo(boca, goalTop);
-                context.lineTo(fondo, goalTop);
-                context.lineTo(fondo, goalBottom);
-                context.lineTo(boca, goalBottom);
-                context.stroke();
-            });
-            context.restore();
+            const escala = escalaDe(estado);
+            const paso = Math.max(8, 11 * escala);
+
+            ctx.save();
+            // Malla sutil de red dentro de los arcos en un único path/stroke
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 1 * escala;
+            ctx.beginPath();
+            const lMin = field.left - profundidad;
+            const lMax = field.left;
+            for (let x = lMin; x <= lMax; x += paso) {
+                ctx.moveTo(x, goalTop);
+                ctx.lineTo(x, goalBottom);
+            }
+            for (let y = goalTop; y <= goalBottom; y += paso) {
+                ctx.moveTo(lMin, y);
+                ctx.lineTo(lMax, y);
+            }
+            const rMin = field.right;
+            const rMax = field.right + profundidad;
+            for (let x = rMin; x <= rMax; x += paso) {
+                ctx.moveTo(x, goalTop);
+                ctx.lineTo(x, goalBottom);
+            }
+            for (let y = goalTop; y <= goalBottom; y += paso) {
+                ctx.moveTo(rMin, y);
+                ctx.lineTo(rMax, y);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2 * escala;
+            ctx.beginPath();
+            ctx.moveTo(field.left, goalTop);
+            ctx.lineTo(lMin, goalTop);
+            ctx.lineTo(lMin, goalBottom);
+            ctx.lineTo(field.left, goalBottom);
+            ctx.moveTo(field.right, goalTop);
+            ctx.lineTo(rMax, goalTop);
+            ctx.lineTo(rMax, goalBottom);
+            ctx.lineTo(field.right, goalBottom);
+            ctx.stroke();
+            ctx.restore();
         }
 
         function dibujarPostes(estado) {
             if (estado && estado.mapa && estado.mapa.hbs) return;
             const escala = escalaDe(estado);
-            estado.postes.forEach(poste => {
+            const postes = estado.postes;
+            const twoPi = Math.PI * 2;
+            context.strokeStyle = '#000';
+            context.lineWidth = 2 * escala;
+            for (let i = 0; i < postes.length; i += 1) {
+                const poste = postes[i];
                 context.beginPath();
-                context.arc(poste.x, poste.y, poste.r, 0, Math.PI * 2);
+                context.arc(poste.x, poste.y, poste.r, 0, twoPi);
                 context.fillStyle = poste.lado === 'izquierdo' ? '#ffcccc' : '#ccccff';
                 context.fill();
-                context.strokeStyle = '#000';
-                context.lineWidth = 2 * escala;
                 context.stroke();
-            });
+            }
         }
 
         function dibujarPelota(ball, escala = 1) {
@@ -548,9 +740,9 @@
          * un rayo amarillo grande (el contraste más fuerte, se ve en las canchas
          * claras y en las oscuras) y un halo que late para llamar la atención.
          */
-        function dibujarPowerUpRapidez(powerUp, escala) {
+        function dibujarPowerUpRapidez(powerUp, escala, ahora) {
             const { x, y, r } = powerUp;
-            const pulso = (Math.sin(performance.now() * 0.0095) + 1) / 2; // ~1.5 latidos por segundo
+            const pulso = (Math.sin(ahora * 0.0095) + 1) * 0.5;
             context.save();
             context.beginPath();
             context.arc(x, y, r + (4 + pulso * 5) * escala, 0, Math.PI * 2);
@@ -568,25 +760,30 @@
 
             const tamano = r * 0.72;
             context.beginPath();
-            RAYO.forEach(([px, py], indice) => {
-                if (indice === 0) context.moveTo(x + px * tamano, y + py * tamano);
-                else context.lineTo(x + px * tamano, y + py * tamano);
-            });
+            for (let indice = 0; indice < RAYO.length; indice += 1) {
+                const pt = RAYO[indice];
+                if (indice === 0) context.moveTo(x + pt[0] * tamano, y + pt[1] * tamano);
+                else context.lineTo(x + pt[0] * tamano, y + pt[1] * tamano);
+            }
             context.closePath();
             context.fillStyle = COLOR_RAPIDEZ;
             context.fill();
             context.restore();
         }
 
-        function dibujarPowerUps(estado) {
+        function dibujarPowerUps(estado, ahora) {
+            const list = estado.activePowerUps;
+            if (!list || !list.length) return;
             const escala = escalaDe(estado);
-            estado.activePowerUps.forEach(powerUp => {
+            const twoPi = Math.PI * 2;
+            for (let i = 0; i < list.length; i += 1) {
+                const powerUp = list[i];
                 if (powerUp.type === 'SPEED') {
-                    dibujarPowerUpRapidez(powerUp, escala);
-                    return;
+                    dibujarPowerUpRapidez(powerUp, escala, ahora);
+                    continue;
                 }
                 context.beginPath();
-                context.arc(powerUp.x, powerUp.y, powerUp.r, 0, Math.PI * 2);
+                context.arc(powerUp.x, powerUp.y, powerUp.r, 0, twoPi);
                 context.fillStyle = obtenerColorPower(powerUp.type);
                 context.globalAlpha = 0.9;
                 context.fill();
@@ -595,12 +792,16 @@
                 context.lineWidth = 3 * escala;
                 context.stroke();
                 context.fillStyle = '#fff';
-                // Ícono proporcional al power-up (16 px con el radio 15 de referencia).
-                context.font = `700 ${Math.round(powerUp.r * 16 / 15)}px Arial`;
+                const fpx = Math.round(powerUp.r * 16 / 15);
+                if (fpx !== lastPowerFontPx) {
+                    lastPowerFontPx = fpx;
+                    lastPowerFontStr = `700 ${fpx}px Arial`;
+                }
+                context.font = lastPowerFontStr;
                 context.textAlign = 'center';
                 context.textBaseline = 'middle';
                 context.fillText(obtenerIconoPower(powerUp.type), powerUp.x, powerUp.y);
-            });
+            }
         }
 
         function actualizarEfectosVisuales(estado, deltaMs) {
@@ -611,46 +812,87 @@
                 efectosVisuales.explosiones.push({ x: impacto.x, y: impacto.y, edad: 0, escala: escalaDe(estado) });
             }
 
-            estado.players.forEach(player => {
+            const players = estado.players;
+            const escala = escalaDe(estado);
+            for (let i = 0; i < players.length; i += 1) {
+                const player = players[i];
                 const anterior = efectosVisuales.posiciones[player.id];
-                const seMovio = anterior && Math.hypot(player.x - anterior.x, player.y - anterior.y) > 0.5;
-                const estela = efectosVisuales.estelas[player.id] || (efectosVisuales.estelas[player.id] = []);
-                const ultimoRastro = estela[estela.length - 1];
-                const distanciaDesdeRastro = ultimoRastro
-                    ? Math.hypot(player.x - ultimoRastro.x, player.y - ultimoRastro.y)
-                    : Infinity;
-                const poderes = player.poderes && player.poderes.length ? player.poderes : (player.activePower ? [player.activePower] : []);
-                const tipoEstela = poderes.includes('SPEED') ? 'SPEED' : (poderes.includes('BIG') ? 'BIG' : null);
-                const debeDejarMarca = tipoEstela === 'SPEED'
-                    || (tipoEstela === 'BIG' && distanciaDesdeRastro > player.r * 1.8);
-                if (seMovio && debeDejarMarca) {
-                    estela.push({
-                        x: anterior.x,
-                        y: anterior.y,
-                        radio: player.r,
-                        escala: escalaDe(estado),
-                        tipo: tipoEstela,
-                        edad: 0,
-                        variante: efectosVisuales.estelas[player.id].length % 3
-                    });
+                const poderes = player.poderes && player.poderes.length ? player.poderes : (player.activePower ? [player.activePower] : null);
+                if (poderes && anterior) {
+                    const dxM = player.x - anterior.x;
+                    const dyM = player.y - anterior.y;
+                    if (dxM * dxM + dyM * dyM > 0.25) {
+                        const tipoEstela = poderes.includes('SPEED') ? 'SPEED' : (poderes.includes('BIG') ? 'BIG' : null);
+                        if (tipoEstela) {
+                            const estela = efectosVisuales.estelas[player.id] || (efectosVisuales.estelas[player.id] = []);
+                            let dejarMarca = tipoEstela === 'SPEED';
+                            if (!dejarMarca) {
+                                const ultimoRastro = estela[estela.length - 1];
+                                if (!ultimoRastro) {
+                                    dejarMarca = true;
+                                } else {
+                                    const dxR = player.x - ultimoRastro.x;
+                                    const dyR = player.y - ultimoRastro.y;
+                                    const minDist = player.r * 1.8;
+                                    dejarMarca = (dxR * dxR + dyR * dyR) > minDist * minDist;
+                                }
+                            }
+                            if (dejarMarca) {
+                                estela.push({
+                                    x: anterior.x,
+                                    y: anterior.y,
+                                    radio: player.r,
+                                    escala,
+                                    tipo: tipoEstela,
+                                    edad: 0,
+                                    variante: estela.length % 3
+                                });
+                            }
+                        }
+                    }
                 }
-                efectosVisuales.posiciones[player.id] = { x: player.x, y: player.y };
-            });
+                if (anterior) {
+                    anterior.x = player.x;
+                    anterior.y = player.y;
+                } else {
+                    efectosVisuales.posiciones[player.id] = { x: player.x, y: player.y };
+                }
+            }
 
-            Object.values(efectosVisuales.estelas).forEach(estela => {
-                estela.forEach(rastro => { rastro.edad += tiempo; });
-                estela.splice(0, estela.length, ...estela.filter(rastro => rastro.edad < (
-                    rastro.tipo === 'BIG' ? duracionGrietasMs : duracionEstelaRapidezMs
-                )));
-            });
-            efectosVisuales.explosiones.forEach(explosion => { explosion.edad += tiempo; });
-            efectosVisuales.explosiones = efectosVisuales.explosiones.filter(
-                explosion => explosion.edad < duracionExplosionMs
-            );
+            const estelas = efectosVisuales.estelas;
+            for (const id in estelas) {
+                const estela = estelas[id];
+                if (!estela.length) continue;
+                let write = 0;
+                for (let i = 0; i < estela.length; i += 1) {
+                    const rastro = estela[i];
+                    rastro.edad += tiempo;
+                    const lim = rastro.tipo === 'BIG' ? duracionGrietasMs : duracionEstelaRapidezMs;
+                    if (rastro.edad < lim) {
+                        estela[write++] = rastro;
+                    }
+                }
+                estela.length = write;
+            }
+            const explosiones = efectosVisuales.explosiones;
+            if (explosiones.length) {
+                let writeExp = 0;
+                for (let i = 0; i < explosiones.length; i += 1) {
+                    const ex = explosiones[i];
+                    ex.edad += tiempo;
+                    if (ex.edad < duracionExplosionMs) {
+                        explosiones[writeExp++] = ex;
+                    }
+                }
+                explosiones.length = writeExp;
+            }
         }
 
         function dibujarEstela(estela) {
-            estela.forEach(rastro => {
+            if (!estela.length) return;
+            const twoPi = Math.PI * 2;
+            for (let idx = 0; idx < estela.length; idx += 1) {
+                const rastro = estela[idx];
                 const duracion = rastro.tipo === 'BIG' ? duracionGrietasMs : duracionEstelaRapidezMs;
                 const alphaBase = rastro.tipo === 'BIG' ? 0.72 : 0.42;
                 const alpha = alphaBase * (1 - rastro.edad / duracion);
@@ -659,7 +901,7 @@
                 context.globalAlpha = alpha;
                 if (rastro.tipo === 'SPEED') {
                     context.beginPath();
-                    context.arc(rastro.x, rastro.y, Math.max(8 * escala, rastro.radio * .72), 0, Math.PI * 2);
+                    context.arc(rastro.x, rastro.y, Math.max(8 * escala, rastro.radio * .72), 0, twoPi);
                     context.fillStyle = '#ffe066';
                     context.fill();
                 } else {
@@ -669,7 +911,7 @@
                     context.lineWidth = 2.8 * escala;
                     context.beginPath();
                     for (let indice = 0; indice < 10; indice += 1) {
-                        const angulo = indice / 10 * Math.PI * 2;
+                        const angulo = indice / 10 * twoPi;
                         const variacion = 1 + ((indice + rastro.variante) % 3 - 1) * .16;
                         const x = rastro.x + Math.cos(angulo) * radio * variacion;
                         const y = rastro.y + Math.sin(angulo) * radio * variacion * .72;
@@ -681,17 +923,17 @@
                     context.stroke();
                     context.fillStyle = 'rgba(20, 13, 10, .62)';
                     context.beginPath();
-                    context.ellipse(rastro.x, rastro.y + radio * .14, radio * .62, radio * .34, 0, 0, Math.PI * 2);
+                    context.ellipse(rastro.x, rastro.y + radio * .14, radio * .62, radio * .34, 0, 0, twoPi);
                     context.fill();
                     context.strokeStyle = '#e5bd8c';
                     context.lineWidth = 2.2 * escala;
                     context.lineCap = 'round';
+                    context.beginPath();
                     for (let indice = 0; indice < 7; indice += 1) {
-                        const angulo = indice / 7 * Math.PI * 2 + rastro.variante * .22;
+                        const angulo = indice / 7 * twoPi + rastro.variante * .22;
                         const inicio = radio * .42;
                         const medio = radio * (.78 + (indice % 2) * .12);
                         const final = radio * (1.35 + (indice % 3) * .1);
-                        context.beginPath();
                         context.moveTo(
                             rastro.x + Math.cos(angulo) * inicio,
                             rastro.y + Math.sin(angulo) * inicio * .72
@@ -704,19 +946,26 @@
                             rastro.x + Math.cos(angulo - .08) * final,
                             rastro.y + Math.sin(angulo - .08) * final * .72
                         );
-                        context.stroke();
                     }
+                    context.stroke();
                 }
                 context.restore();
-            });
+            }
         }
 
         function dibujarEstelas() {
-            Object.values(efectosVisuales.estelas).forEach(dibujarEstela);
+            const estelas = efectosVisuales.estelas;
+            for (const id in estelas) {
+                dibujarEstela(estelas[id]);
+            }
         }
 
         function dibujarExplosiones() {
-            efectosVisuales.explosiones.forEach(explosion => {
+            const explosiones = efectosVisuales.explosiones;
+            if (!explosiones.length) return;
+            const twoPi = Math.PI * 2;
+            for (let e = 0; e < explosiones.length; e += 1) {
+                const explosion = explosiones[e];
                 const progreso = explosion.edad / duracionExplosionMs;
                 const alpha = 1 - progreso;
                 const escala = explosion.escala || 1;
@@ -726,13 +975,13 @@
                 context.strokeStyle = '#ff477e';
                 context.lineWidth = (3 - progreso * 1.5) * escala;
                 context.beginPath();
-                context.arc(explosion.x, explosion.y, radio, 0, Math.PI * 2);
+                context.arc(explosion.x, explosion.y, radio, 0, twoPi);
                 context.stroke();
                 context.strokeStyle = '#ffd166';
                 context.lineWidth = 2.5 * escala;
+                context.beginPath();
                 for (let indice = 0; indice < 6; indice += 1) {
-                    const angulo = indice / 8 * Math.PI * 2;
-                    context.beginPath();
+                    const angulo = indice / 8 * twoPi;
                     context.moveTo(
                         explosion.x + Math.cos(angulo) * radio * .7,
                         explosion.y + Math.sin(angulo) * radio * .7
@@ -741,14 +990,65 @@
                         explosion.x + Math.cos(angulo) * (radio + 5 * escala),
                         explosion.y + Math.sin(angulo) * (radio + 5 * escala)
                     );
-                    context.stroke();
                 }
+                context.stroke();
                 context.fillStyle = '#fff3bf';
                 context.beginPath();
-                context.arc(explosion.x, explosion.y, Math.max(2, 4 * (1 - progreso)) * escala, 0, Math.PI * 2);
+                context.arc(explosion.x, explosion.y, Math.max(2, 4 * (1 - progreso)) * escala, 0, twoPi);
                 context.fill();
                 context.restore();
-            });
+            }
+        }
+
+        function obtenerSpriteCamiseta(r, club, equipo) {
+            const sizeKey = Math.max(12, Math.round(r * 4));
+            const clave = `${club.id || ''}|${club.primario || ''}|${club.secundario || ''}|${club.patron || ''}|${equipo || ''}|${sizeKey}`;
+            let sprite = cacheCamisetas.get(clave);
+            if (sprite) return sprite;
+
+            const pxSize = Math.min(240, Math.max(24, sizeKey));
+            sprite = document.createElement('canvas');
+            sprite.width = pxSize;
+            sprite.height = pxSize;
+            const sCtx = sprite.getContext('2d');
+            if (sCtx) {
+                const half = pxSize * 0.5;
+                sCtx.beginPath();
+                sCtx.arc(half, half, half, 0, Math.PI * 2);
+                sCtx.clip();
+
+                sCtx.fillStyle = club.primario || (equipo === 'red' ? COLOR_ROJO : COLOR_AZUL);
+                sCtx.fillRect(0, 0, pxSize, pxSize);
+
+                sCtx.fillStyle = club.secundario || '#ffffff';
+                if (club.patron === 'bastones') {
+                    const ancho = half * 0.42;
+                    sCtx.fillRect(half - ancho * 1.6, 0, ancho, pxSize);
+                    sCtx.fillRect(half + ancho * 0.6, 0, ancho, pxSize);
+                } else if (club.patron === 'franja-horizontal') {
+                    sCtx.fillRect(0, half - half * 0.34, pxSize, half * 0.68);
+                } else if (club.patron === 'franja-vertical') {
+                    sCtx.fillRect(half - half * 0.32, 0, half * 0.64, pxSize);
+                } else if (club.patron === 'banda-diagonal') {
+                    sCtx.beginPath();
+                    sCtx.moveTo(half - half * 1.2, half + half * 0.85);
+                    sCtx.lineTo(half + half * 0.85, half - half * 1.2);
+                    sCtx.lineTo(half + half * 1.2, half - half * 0.85);
+                    sCtx.lineTo(half - half * 0.85, half + half * 1.2);
+                    sCtx.closePath();
+                    sCtx.fill();
+                } else if (club.patron === 'aros-horizontales') {
+                    sCtx.fillRect(0, half - half * 0.68, pxSize, half * 0.36);
+                    sCtx.fillRect(0, half + half * 0.32, pxSize, half * 0.36);
+                } else if (club.patron === 'cuello') {
+                    sCtx.beginPath();
+                    sCtx.arc(half, half - half * 0.85, half * 0.55, 0, Math.PI * 2);
+                    sCtx.fill();
+                }
+            }
+            if (cacheCamisetas.size >= 64) cacheCamisetas.clear();
+            cacheCamisetas.set(clave, sprite);
+            return sprite;
         }
 
         function dibujarCamisetaEnCirculo(x, y, r, club, equipo) {
@@ -759,75 +1059,47 @@
                 context.fill();
                 return;
             }
-            context.save();
-            context.beginPath();
-            context.arc(x, y, r, 0, Math.PI * 2);
-            context.clip();
-
-            context.fillStyle = club.primario || (equipo === 'red' ? COLOR_ROJO : COLOR_AZUL);
-            context.fillRect(x - r, y - r, r * 2, r * 2);
-
-            context.fillStyle = club.secundario || '#ffffff';
-            if (club.patron === 'bastones') {
-                const ancho = r * 0.42;
-                context.fillRect(x - ancho * 1.6, y - r, ancho, r * 2);
-                context.fillRect(x + ancho * 0.6, y - r, ancho, r * 2);
-            } else if (club.patron === 'franja-horizontal') {
-                context.fillRect(x - r, y - r * 0.34, r * 2, r * 0.68);
-            } else if (club.patron === 'franja-vertical') {
-                context.fillRect(x - r * 0.32, y - r, r * 0.64, r * 2);
-            } else if (club.patron === 'banda-diagonal') {
-                context.beginPath();
-                context.moveTo(x - r * 1.2, y + r * 0.85);
-                context.lineTo(x + r * 0.85, y - r * 1.2);
-                context.lineTo(x + r * 1.2, y - r * 0.85);
-                context.lineTo(x - r * 0.85, y + r * 1.2);
-                context.closePath();
-                context.fill();
-            } else if (club.patron === 'aros-horizontales') {
-                context.fillRect(x - r, y - r * 0.68, r * 2, r * 0.36);
-                context.fillRect(x - r, y + r * 0.32, r * 2, r * 0.36);
-            } else if (club.patron === 'cuello') {
-                context.beginPath();
-                context.arc(x, y - r * 0.85, r * 0.55, 0, Math.PI * 2);
-                context.fill();
-            }
-            context.restore();
+            const sprite = obtenerSpriteCamiseta(r, club, equipo);
+            context.drawImage(sprite, x - r, y - r, r * 2, r * 2);
         }
 
-        function dibujarJugador(player, escala = 1) {
-            const acabaDePatear = false;
+        function dibujarJugador(player, escala, ahora) {
             dibujarCamisetaEnCirculo(player.x, player.y, player.r, player.club, player.practica ? 'red' : player.equipo);
+            const twoPi = Math.PI * 2;
             context.beginPath();
-            context.arc(player.x, player.y, player.r, 0, Math.PI * 2);
-            const poderes = player.poderes && player.poderes.length ? player.poderes : (player.activePower ? [player.activePower] : []);
-            const nivelDe = power => (player.niveles && player.niveles[power]) || 1;
-            poderes.forEach((power, indice) => {
-                if (indice === 0) {
+            context.arc(player.x, player.y, player.r, 0, twoPi);
+            const poderes = player.poderes && player.poderes.length ? player.poderes : (player.activePower ? [player.activePower] : null);
+            if (poderes && poderes.length) {
+                for (let indice = 0; indice < poderes.length; indice += 1) {
+                    const power = poderes[indice];
+                    const nivel = (player.niveles && player.niveles[power]) || 1;
+                    if (indice === 0) {
+                        context.strokeStyle = obtenerColorPower(power);
+                        context.lineWidth = (6 + (nivel - 1) * 2.5) * escala;
+                        context.stroke();
+                        continue;
+                    }
+                    context.beginPath();
+                    context.arc(player.x, player.y, player.r + (2 + indice * 5) * escala, 0, twoPi);
                     context.strokeStyle = obtenerColorPower(power);
-                    // Poder acumulado: el aro se engrosa con cada nivel.
-                    context.lineWidth = (6 + (nivelDe(power) - 1) * 2.5) * escala;
+                    context.lineWidth = (4 + (nivel - 1) * 2) * escala;
                     context.stroke();
-                    return;
+                    context.beginPath();
+                    context.arc(player.x, player.y, player.r, 0, twoPi);
                 }
-                // Poderes combinados: un aro más por fuera para cada uno.
-                context.save();
-                context.beginPath();
-                context.arc(player.x, player.y, player.r + (2 + indice * 5) * escala, 0, Math.PI * 2);
-                context.strokeStyle = obtenerColorPower(power);
-                context.lineWidth = (4 + (nivelDe(power) - 1) * 2) * escala;
-                context.stroke();
-                context.restore();
-                context.beginPath();
-                context.arc(player.x, player.y, player.r, 0, Math.PI * 2);
-            });
+            }
             // Borde negro clásico en los jugadores (blanco solo al mantener "patear").
-            context.strokeStyle = player.pateando || acabaDePatear ? '#fff' : '#000';
-            context.lineWidth = (player.pateando || acabaDePatear ? 3 : 2.2) * escala;
+            context.strokeStyle = player.pateando ? '#fff' : '#000';
+            context.lineWidth = (player.pateando ? 3 : 2.2) * escala;
             context.stroke();
-            const texto = String(player.numero || '');
+            const texto = player.numero ? String(player.numero) : '';
             if (texto) {
-                context.font = `700 ${Math.round(player.r * 0.8)}px "Press Start 2P", Arial, sans-serif`;
+                const fpx = Math.round(player.r * 0.8);
+                if (fpx !== lastNumFontPx) {
+                    lastNumFontPx = fpx;
+                    lastNumFontStr = `700 ${fpx}px "Press Start 2P", Arial, sans-serif`;
+                }
+                context.font = lastNumFontStr;
                 context.textAlign = 'center';
                 context.textBaseline = 'middle';
                 if (player.practica) {
@@ -845,11 +1117,11 @@
                 }
             }
             dibujarNombre(player, escala);
-            if (player.escribiendo) dibujarEscribiendo(player, escala);
+            if (player.escribiendo) dibujarEscribiendo(player, escala, ahora);
         }
 
         // Globito de chat arriba del jugador mientras escribe (como en HaxBall).
-        function dibujarEscribiendo(player, escala) {
+        function dibujarEscribiendo(player, escala, ahora) {
             const x = player.x + player.r * 0.75;
             const y = player.y - player.r - 10 * escala;
             const ancho = 22 * escala;
@@ -866,19 +1138,25 @@
             context.lineTo(x + 1 * escala, y + alto / 2);
             context.fill();
             context.stroke();
-            // Tres puntitos que se mueven.
-            const fase = Math.floor(performance.now() / 300) % 3;
+            const fase = Math.floor(ahora / 300) % 3;
+            context.fillStyle = '#333';
+            context.beginPath();
             for (let i = 0; i < 3; i += 1) {
-                context.beginPath();
-                context.arc(x + (i - 1) * 5.5 * escala, y - (i === fase ? 1.5 * escala : 0), 1.8 * escala, 0, Math.PI * 2);
-                context.fillStyle = '#333';
-                context.fill();
+                const dx = x + (i - 1) * 5.5 * escala;
+                const dy = y - (i === fase ? 1.5 * escala : 0);
+                const dr = 1.8 * escala;
+                context.moveTo(dx + dr, dy);
+                context.arc(dx, dy, dr, 0, Math.PI * 2);
             }
+            context.fill();
             context.restore();
         }
 
         function luminanciaHex(hex) {
-            const limpio = String(hex || '').trim().replace('#', '');
+            const key = String(hex || '');
+            const cached = cacheLuminancia.get(key);
+            if (cached !== undefined) return cached;
+            const limpio = key.trim().replace('#', '');
             let r = 255;
             let g = 255;
             let b = 255;
@@ -891,7 +1169,10 @@
                 g = parseInt(limpio.slice(2, 4), 16);
                 b = parseInt(limpio.slice(4, 6), 16);
             }
-            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+            const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+            if (cacheLuminancia.size >= 64) cacheLuminancia.clear();
+            cacheLuminancia.set(key, lum);
+            return lum;
         }
 
         // Online: nombre debajo del jugador (como en HaxBall) y halo en el tuyo.
@@ -903,7 +1184,12 @@
                 context.lineWidth = 2 * escala;
                 context.stroke();
             }
-            context.font = `700 ${Math.round(13 * escala)}px Arial, sans-serif`;
+            const fpx = Math.round(13 * escala);
+            if (fpx !== lastNameFontPx) {
+                lastNameFontPx = fpx;
+                lastNameFontStr = `700 ${fpx}px Arial, sans-serif`;
+            }
+            context.font = lastNameFontStr;
             context.textAlign = 'center';
             context.textBaseline = 'middle';
             context.lineWidth = 3 * escala;
@@ -918,10 +1204,12 @@
                     stroke = luminanciaHex(fill) < 0.22 ? 'rgba(248, 250, 252, .9)' : 'rgba(0, 0, 0, .82)';
                 }
             }
+            const nombre = player.nombre || '';
+            const ny = player.y + player.r + 12 * escala;
             context.strokeStyle = stroke;
-            context.strokeText(player.nombre || '', player.x, player.y + player.r + 12 * escala);
+            context.strokeText(nombre, player.x, ny);
             context.fillStyle = fill;
-            context.fillText(player.nombre || '', player.x, player.y + player.r + 12 * escala);
+            context.fillText(nombre, player.x, ny);
         }
 
         function dibujarCelebracionGol(snapshot) {
@@ -964,9 +1252,9 @@
         function dibujarEfectoCamaraLenta(progresoImpacto) {
             context.save();
             context.setTransform(1, 0, 0, 1, 0, 0);
-            const cx = canvas.width / 2;
-            const cy = canvas.height / 2;
-            const rExt = Math.hypot(cx, cy);
+            const cx = canvas.width * 0.5;
+            const cy = canvas.height * 0.5;
+            const rExt = Math.sqrt(cx * cx + cy * cy);
             const rInt = Math.min(cx, cy) * 0.62;
             const grad = context.createRadialGradient(cx, cy, rInt, cx, cy, rExt);
             grad.addColorStop(0, 'rgba(2, 6, 23, 0)');
@@ -1000,39 +1288,49 @@
          * celebracion: { fase, ultimoGol, golTranscurridoMs, duracionGolMs } o null
          * camara (opcional): { x, y, zoom } → zoom como en HaxBall, centrado en (x, y).
          *   Sin cámara o con zoom 1 se ve la cancha entera, como siempre.
-         * opciones (opcional): { camaraLenta: boolean, impactoLento: number }
+         * opciones (opcional): { camaraLenta: boolean, impactoLento: number, estatico: boolean }
          */
         function dibujar(estado, deltaMs, celebracion, camara = null, opciones = null) {
-            actualizarEfectosVisuales(estado, deltaMs);
+            const ahora = performance.now();
+            const animado = !(opciones && opciones.estatico);
+            if (animado) actualizarEfectosVisuales(estado, deltaMs);
             const mapaW = Math.max(1, (estado && estado.mapa && estado.mapa.width) || canvas.width);
             const baseEscala = canvas.width / mapaW;
             const conZoom = camara && camara.zoom > 1.001;
             const aplicarTransform = conZoom || Math.abs(baseEscala - 1) > 0.001;
 
-            context.save();
             context.setTransform(1, 0, 0, 1, 0, 0);
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            context.restore();
+            if (conZoom) {
+                context.clearRect(0, 0, canvas.width, canvas.height);
+            }
 
             if (aplicarTransform) {
                 const zoomTotal = (conZoom ? camara.zoom : 1) * baseEscala;
-                const offsetX = conZoom ? (canvas.width / 2 - camara.x * zoomTotal) : 0;
-                const offsetY = conZoom ? (canvas.height / 2 - camara.y * zoomTotal) : 0;
+                const offsetX = conZoom ? (canvas.width * 0.5 - camara.x * zoomTotal) : 0;
+                const offsetY = conZoom ? (canvas.height * 0.5 - camara.y * zoomTotal) : 0;
                 context.save();
                 context.setTransform(zoomTotal, 0, 0, zoomTotal, offsetX, offsetY);
             }
-            dibujarCancha(estado);
-            dibujarEstelas();
-            dibujarPowerUps(estado);
+            dibujarCancha(estado, animado, !!(celebracion && celebracion.fase === 'GOL'), ahora);
+            if (animado) dibujarEstelas();
+            dibujarPowerUps(estado, ahora);
             const escala = escalaDe(estado);
-            estado.players.forEach(player => dibujarJugador(player, escala));
-            (estado.extraBalls || []).forEach(eb => dibujarPelota(eb, escala));
+            const players = estado.players;
+            for (let i = 0; i < players.length; i += 1) {
+                dibujarJugador(players[i], escala, ahora);
+            }
+            const extras = estado.extraBalls;
+            if (extras && extras.length) {
+                for (let i = 0; i < extras.length; i += 1) {
+                    dibujarPelota(extras[i], escala);
+                }
+            }
             if (estado.ball) dibujarPelota(estado.ball, escala);
             if (opciones && opciones.camaraLenta && estado.ball && opciones.impactoLento > 0) {
                 dibujarOndaGolpeLento(estado.ball, escala, opciones.impactoLento);
             }
             dibujarPostes(estado);
-            dibujarExplosiones();
+            if (animado) dibujarExplosiones();
             if (aplicarTransform) context.restore();
             if (opciones && opciones.camaraLenta) {
                 dibujarEfectoCamaraLenta(opciones.impactoLento || 0);
@@ -1043,15 +1341,16 @@
 
         function dibujarMiniatura(mapa) {
             const escala = canvas.width / Math.max(1, mapa.width);
-            context.save();
+            context.setTransform(1, 0, 0, 1, 0, 0);
             context.clearRect(0, 0, canvas.width, canvas.height);
+            context.save();
             context.scale(escala, escala);
             const vacio = estadoVacio(mapa);
             if (mapa.hbs) {
                 renderizarCanchaHbs(context, mapa);
                 if (vacio.ball) dibujarPelota(vacio.ball, 1);
             } else {
-                dibujarCancha(vacio);
+                dibujarCancha(vacio, false, false, 0);
                 dibujarPostes(vacio);
             }
             context.restore();
@@ -1060,6 +1359,9 @@
         function reiniciarEfectos() {
             efectosVisuales = crearEfectosVisuales();
             cacheHbs = null;
+            cacheEstadio = null;
+            cacheTemaBase = null;
+            cacheTemaLineas = null;
         }
 
         return { dibujar, dibujarMiniatura, reiniciarEfectos };

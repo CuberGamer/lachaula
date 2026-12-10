@@ -81,16 +81,19 @@
         }
 
         function avanzar(ms) {
-            tiempoMs += ms;
+            const pasoMs = Math.min(250, Math.max(0, Number(ms) || 0));
+            tiempoMs += pasoMs;
             while (atrasos.length && tiempoMs - atrasos[0].t > VENTANA_ATRASOS_MS) atrasos.shift();
             const ultima = fotos[fotos.length - 1];
             if (reloj === null || (ultima && ultima.p)) return;
-            const ticks = ms / MS_TICK;
+            const ticks = pasoMs / MS_TICK;
             reloj += ticks;
 
             // Hace falta la foto siguiente para interpolar: peor atraso + 1 tick + medio de respiro.
             let peor = 0;
-            atrasos.forEach(atraso => { if (atraso.v > peor) peor = atraso.v; });
+            for (let i = 0; i < atrasos.length; i += 1) {
+                if (atrasos[i].v > peor) peor = atrasos[i].v;
+            }
             const objetivo = Math.min(MARGEN_MAX, Math.max(MARGEN_MIN, peor + 1.5));
             // Sube rápido y baja despacio (como mucho 10% / 3% de cambio de velocidad: no se nota).
             const paso = ticks * (objetivo > margen ? 0.1 : 0.03);
@@ -106,24 +109,38 @@
             const extra = Math.min(MAX_EXTRAPOLAR + extraTicks, momento - foto.n);
             if (foto.p || !(extra > 0)) return foto;
             const pelota = foto.b;
+            const ebList = foto.eb;
+            let ebOut = [];
+            if (ebList && ebList.length) {
+                ebOut = new Array(ebList.length);
+                for (let i = 0; i < ebList.length; i += 1) {
+                    const eb = ebList[i];
+                    ebOut[i] = [
+                        eb[0],
+                        eb[1] + (eb[4] || 0) * extra,
+                        eb[2] + (eb[5] || 0) * extra,
+                        eb[3],
+                        eb[4] || 0,
+                        eb[5] || 0,
+                        eb[6]
+                    ];
+                }
+            }
+            const jList = foto.j;
+            const nJ = jList.length;
+            const jOut = new Array(nJ);
+            for (let i = 0; i < nJ; i += 1) {
+                const row = jList[i];
+                const copia = row.slice();
+                copia[1] = row[1] + (row[6] || 0) * extra;
+                copia[2] = row[2] + (row[7] || 0) * extra;
+                jOut[i] = copia;
+            }
             return {
                 ...foto,
                 b: [pelota[0] + (pelota[3] || 0) * extra, pelota[1] + (pelota[4] || 0) * extra, pelota[2]],
-                eb: (foto.eb || []).map(eb => [
-                    eb[0],
-                    eb[1] + (eb[4] || 0) * extra,
-                    eb[2] + (eb[5] || 0) * extra,
-                    eb[3],
-                    eb[4] || 0,
-                    eb[5] || 0,
-                    eb[6]
-                ]),
-                j: foto.j.map(jugador => [
-                    jugador[0],
-                    jugador[1] + (jugador[6] || 0) * extra,
-                    jugador[2] + (jugador[7] || 0) * extra,
-                    ...jugador.slice(3)
-                ])
+                eb: ebOut,
+                j: jOut
             };
         }
 
@@ -132,27 +149,75 @@
         function fotoParaDibujar(extraTicks = 0) {
             if (!fotos.length) return null;
             const momento = reloj - margen + extraTicks;
-            const siguiente = fotos.findIndex(foto => foto.n > momento);
+            let siguiente = -1;
+            for (let i = 0; i < fotos.length; i += 1) {
+                if (fotos[i].n > momento) {
+                    siguiente = i;
+                    break;
+                }
+            }
             if (siguiente === -1) return extrapolar(fotos[fotos.length - 1], momento, extraTicks);
             if (siguiente === 0) return fotos[0];
             const a = fotos[siguiente - 1];
             const b = fotos[siguiente];
             const t = (momento - a.n) / Math.max(1, b.n - a.n);
-            const anteriores = new Map(a.j.map(jugador => [jugador[0], jugador]));
-            const prevExtras = new Map((a.eb || []).map(eb => [eb[0], eb]));
+
+            const bEb = b.eb;
+            const aEb = a.eb;
+            let ebOut = [];
+            if (bEb && bEb.length) {
+                const nAEb = aEb ? aEb.length : 0;
+                ebOut = new Array(bEb.length);
+                for (let i = 0; i < bEb.length; i += 1) {
+                    const eb = bEb[i];
+                    const id = eb[0];
+                    let previo = i < nAEb && aEb[i][0] === id ? aEb[i] : null;
+                    if (!previo && nAEb > 0) {
+                        for (let k = 0; k < nAEb; k += 1) {
+                            if (aEb[k][0] === id) {
+                                previo = aEb[k];
+                                break;
+                            }
+                        }
+                    }
+                    ebOut[i] = previo
+                        ? [id, interpolar(previo[1], eb[1], t), interpolar(previo[2], eb[2], t), eb[3], eb[4], eb[5], eb[6]]
+                        : eb;
+                }
+            }
+
+            const aj = a.j;
+            const bj = b.j;
+            const nA = aj.length;
+            const nB = bj.length;
+            const jOut = new Array(nB);
+            for (let i = 0; i < nB; i += 1) {
+                const row = bj[i];
+                const id = row[0];
+                let previo = i < nA && aj[i][0] === id ? aj[i] : null;
+                if (!previo) {
+                    for (let k = 0; k < nA; k += 1) {
+                        if (aj[k][0] === id) {
+                            previo = aj[k];
+                            break;
+                        }
+                    }
+                }
+                if (!previo) {
+                    jOut[i] = row;
+                } else {
+                    const copia = row.slice();
+                    copia[1] = interpolar(previo[1], row[1], t);
+                    copia[2] = interpolar(previo[2], row[2], t);
+                    jOut[i] = copia;
+                }
+            }
+
             return {
                 ...b,
                 b: [interpolar(a.b[0], b.b[0], t), interpolar(a.b[1], b.b[1], t), b.b[2]],
-                eb: (b.eb || []).map(eb => {
-                    const previo = prevExtras.get(eb[0]);
-                    if (!previo) return eb;
-                    return [eb[0], interpolar(previo[1], eb[1], t), interpolar(previo[2], eb[2], t), eb[3], eb[4], eb[5], eb[6]];
-                }),
-                j: b.j.map(jugador => {
-                    const previo = anteriores.get(jugador[0]);
-                    if (!previo) return jugador;
-                    return [jugador[0], interpolar(previo[1], jugador[1], t), interpolar(previo[2], jugador[2], t), ...jugador.slice(3)];
-                })
+                eb: ebOut,
+                j: jOut
             };
         }
 
@@ -163,28 +228,34 @@
     /* PREDICCIÓN DEL JUGADOR    */
     /* ========================= */
 
+    const BITS_INPUT_LUT = new Array(32);
+    for (let b = 0; b < 32; b += 1) {
+        BITS_INPUT_LUT[b] = Object.freeze({
+            up: !!(b & 1),
+            down: !!(b & 2),
+            left: !!(b & 4),
+            right: !!(b & 8),
+            kick: !!(b & 16)
+        });
+    }
+
     function inputDeBits(bits) {
-        return {
-            up: !!(bits & 1),
-            down: !!(bits & 2),
-            left: !!(bits & 4),
-            right: !!(bits & 8),
-            kick: !!(bits & 16)
-        };
+        return BITS_INPUT_LUT[(bits | 0) & 31];
+    }
+
+    function escribirPunto(mapa, clave, x, y) {
+        let pt = mapa.get(clave);
+        if (!pt) {
+            pt = { x, y };
+            mapa.set(clave, pt);
+        } else {
+            pt.x = x;
+            pt.y = y;
+        }
     }
 
     /**
      * Predicción de TODA la cancha (como la "extrapolación" de HaxBall).
-     *
-     * Antes solo se adelantaba a tu jugador y la pelota y los demás se dibujaban
-     * atrasados (lo que tarda la red): por eso parecía que atravesabas la pelota
-     * y a los rivales. Ahora el navegador tiene una copia completa de la cancha
-     * con la misma física del servidor: en cada foto parte del estado real
-     * (todos los jugadores y la pelota), vuelve a simular hasta el presente con
-     * tus teclas guardadas y las últimas teclas conocidas de los demás, y dibuja
-     * todo en el mismo instante. Así chocás, conducís y pateás al momento, y lo
-     * que ves es lo mismo que calcula el servidor. Las correcciones se reparten
-     * en unos cuadros para que no se vean saltos.
      */
     function crearPrediccion(Fisica) {
         let tick = 0;
@@ -193,22 +264,33 @@
         let mundo = null;
         let miId = null;
         let pausado = false;
-        // Teclas de los demás (las últimas que mandó el servidor).
         let bitsOtros = new Map();
-        // Corrección pendiente de cada cosa ('b' = pelota) y posición en el tick anterior.
         let offsets = new Map();
         let previas = null;
+        const poolPrevias = new Map();
+        const poolActuales = new Map();
+        const poolAntes = new Map();
+        const poolOffsets = new Map();
+        const poolDeltas = new Map();
+        const poolJugadoresOut = new Map();
+        const inputsScratch = {};
         const historial = new Map();
         let ultimosBits = 0;
-        // Extrapolación: cuánto se adelantó cada cosa (se recalcula una vez por tick).
         let versionMundo = 0;
-        let cacheExtrapolacion = { clave: '', deltas: new Map() };
+        let cacheExtrapolacion = { clave: '', deltas: null };
 
         function reiniciar() {
             mundo = null;
             previas = null;
-            offsets = new Map();
-            bitsOtros = new Map();
+            offsets.clear();
+            bitsOtros.clear();
+            poolPrevias.clear();
+            poolActuales.clear();
+            poolAntes.clear();
+            poolOffsets.clear();
+            poolDeltas.clear();
+            poolJugadoresOut.clear();
+            cacheExtrapolacion = { clave: '', deltas: null };
         }
 
         function asegurarMundo(mapa) {
@@ -216,24 +298,36 @@
             mundo = Fisica.crearEstado({ mapa, ladoIzquierdo: 'red', kickoffTeam: 'red', jugadores: [], powerUps: false });
             mundo.extraBalls = [];
             previas = null;
-            offsets = new Map();
+            offsets.clear();
         }
 
-        function fotoDelMundo() {
-            const posiciones = new Map();
-            mundo.players.forEach(jugador => posiciones.set(jugador.id, { x: jugador.x, y: jugador.y }));
-            posiciones.set('b', { x: mundo.ball.x, y: mundo.ball.y });
-            (mundo.extraBalls || []).forEach(eb => posiciones.set(`eb:${eb.ownerId}`, { x: eb.x, y: eb.y }));
-            return posiciones;
+        function capturarFotoMundoEn(dest) {
+            dest.clear();
+            const players = mundo.players;
+            for (let i = 0; i < players.length; i += 1) {
+                const j = players[i];
+                escribirPunto(dest, j.id, j.x, j.y);
+            }
+            escribirPunto(dest, 'b', mundo.ball.x, mundo.ball.y);
+            const extras = mundo.extraBalls;
+            if (extras && extras.length) {
+                for (let i = 0; i < extras.length; i += 1) {
+                    const eb = extras[i];
+                    escribirPunto(dest, `eb:${eb.ownerId}`, eb.x, eb.y);
+                }
+            }
+            return dest;
         }
 
         function paso(bitsPropios, sobre = mundo) {
             sobre.restoMs = 0;
-            const inputs = {};
-            sobre.players.forEach(jugador => {
-                inputs[jugador.id] = inputDeBits(jugador.id === miId ? bitsPropios : (bitsOtros.get(jugador.id) || 0));
-            });
-            Fisica.avanzar(sobre, MS_TICK, inputs);
+            for (const k in inputsScratch) delete inputsScratch[k];
+            const players = sobre.players;
+            for (let i = 0; i < players.length; i += 1) {
+                const j = players[i];
+                inputsScratch[j.id] = inputDeBits(j.id === miId ? bitsPropios : (bitsOtros.get(j.id) || 0));
+            }
+            Fisica.avanzar(sobre, MS_TICK, inputsScratch);
             sobre.kickEvents.length = 0;
             sobre.kickImpactEvents.length = 0;
             if (sobre === mundo) versionMundo += 1;
@@ -256,48 +350,54 @@
             return copia;
         }
 
-        /**
-         * Extrapolación de HaxBall: dibuja todo `ticks` ticks más adelante de lo que
-         * se sabe, siguiendo con las teclas actuales de cada uno. Ayuda a que con
-         * ping alto la pelota y los rivales se vean donde realmente van a estar.
-         * Devuelve cuánto se mueve cada cosa (se suma a lo que se dibuja).
-         */
         function deltasExtrapolacion(ticks) {
             if (!ticks || pausado) return null;
             const clave = `${versionMundo}|${ticks}`;
             if (cacheExtrapolacion.clave === clave) return cacheExtrapolacion.deltas;
             const copia = copiaDelMundo();
             for (let i = 0; i < ticks; i += 1) paso(ultimosBits, copia);
-            const deltas = new Map();
-            copia.players.forEach(jugador => {
-                const original = mundo.players.find(item => item.id === jugador.id);
-                if (original) deltas.set(jugador.id, { x: jugador.x - original.x, y: jugador.y - original.y });
-            });
-            deltas.set('b', { x: copia.ball.x - mundo.ball.x, y: copia.ball.y - mundo.ball.y });
-            (copia.extraBalls || []).forEach(eb => {
-                const orig = (mundo.extraBalls || []).find(item => item.ownerId === eb.ownerId);
-                if (orig) deltas.set(`eb:${eb.ownerId}`, { x: eb.x - orig.x, y: eb.y - orig.y });
-            });
-            cacheExtrapolacion = { clave, deltas };
-            return deltas;
+            poolDeltas.clear();
+            const mPlayers = mundo.players;
+            const cPlayers = copia.players;
+            for (let i = 0; i < cPlayers.length; i += 1) {
+                const j = cPlayers[i];
+                const orig = i < mPlayers.length && mPlayers[i].id === j.id
+                    ? mPlayers[i]
+                    : mPlayers.find(item => item.id === j.id);
+                if (orig) escribirPunto(poolDeltas, j.id, j.x - orig.x, j.y - orig.y);
+            }
+            escribirPunto(poolDeltas, 'b', copia.ball.x - mundo.ball.x, copia.ball.y - mundo.ball.y);
+            const cExtras = copia.extraBalls;
+            const mExtras = mundo.extraBalls;
+            if (cExtras && cExtras.length && mExtras && mExtras.length) {
+                for (let i = 0; i < cExtras.length; i += 1) {
+                    const eb = cExtras[i];
+                    const orig = i < mExtras.length && mExtras[i].ownerId === eb.ownerId
+                        ? mExtras[i]
+                        : mExtras.find(item => item.ownerId === eb.ownerId);
+                    if (orig) escribirPunto(poolDeltas, `eb:${eb.ownerId}`, eb.x - orig.x, eb.y - orig.y);
+                }
+            }
+            cacheExtrapolacion = { clave, deltas: poolDeltas };
+            return poolDeltas;
         }
 
         /** Posiciones entre el tick anterior y el actual según cuánto pasó del tick (sin corrección). */
-        function puntosEntreTicks() {
-            const actuales = fotoDelMundo();
-            if (!previas) return actuales;
+        function puntosEntreTicks(dest = poolActuales) {
+            capturarFotoMundoEn(dest);
+            if (!previas) return dest;
             const t = Math.min(1, acumulado / MS_TICK);
-            actuales.forEach((punto, id) => {
+            dest.forEach((punto, id) => {
                 const previo = previas.get(id);
                 if (!previo) return;
                 punto.x = interpolar(previo.x, punto.x, t);
                 punto.y = interpolar(previo.y, punto.y, t);
             });
-            return actuales;
+            return dest;
         }
 
-        function puntosDibujados() {
-            const puntos = puntosEntreTicks();
+        function puntosDibujados(dest = poolActuales) {
+            const puntos = puntosEntreTicks(dest);
             puntos.forEach((punto, id) => {
                 const offset = offsets.get(id);
                 if (!offset) return;
@@ -307,21 +407,18 @@
             return puntos;
         }
 
-        /**
-         * Avanza el reloj local en ticks fijos de 1/60 s guardando qué teclas había
-         * en cada uno. Devuelve true cada medio segundo para mandar un "ancla".
-         */
         function avanzar(ms, bits, enPausa) {
             pausado = !!enPausa;
             ultimosBits = bits;
-            acumulado = Math.min(acumulado + ms, 250);
+            const pasoMs = Math.min(250, Math.max(0, Number(ms) || 0));
+            acumulado = Math.min(acumulado + pasoMs, 250);
             while (acumulado >= MS_TICK) {
                 acumulado -= MS_TICK;
                 tick += 1;
                 historial.set(tick, bits);
                 historial.delete(tick - 240);
                 if (mundo && !pausado) {
-                    previas = fotoDelMundo();
+                    previas = capturarFotoMundoEn(poolPrevias);
                     paso(bits);
                 }
             }
@@ -332,7 +429,6 @@
             return false;
         }
 
-        /** Tick en el que va a empezar a valer una tecla apretada ahora. */
         function proximoTick() {
             ultimoAncla = tick;
             return tick + 1;
@@ -340,15 +436,19 @@
 
         function jugadorDeFila(fila, equipo) {
             const [id, x, y, r, pateando, power, vx, vy, patadaUsada] = fila;
-            // "SPEED+SPEED+BIG" → rayo nivel 2 y escudo (los vence el servidor, acá no).
-            const lista = power ? String(power).split('+') : [];
-            const tipos = Array.from(new Set(lista));
             const poderes = {};
             const niveles = {};
-            lista.forEach(tipo => {
-                poderes[tipo] = 1e9;
-                niveles[tipo] = (niveles[tipo] || 0) + 1;
-            });
+            let activePower = null;
+            if (power) {
+                const partes = String(power).split('+');
+                for (let i = 0; i < partes.length; i += 1) {
+                    const tipo = partes[i];
+                    if (!tipo) continue;
+                    if (!activePower) activePower = tipo;
+                    poderes[tipo] = 1e9;
+                    niveles[tipo] = (niveles[tipo] || 0) + 1;
+                }
+            }
             const eq = equipo === 'blue' ? 'blue' : (equipo === 'red' ? 'red' : null);
             const pp = mundo && mundo.mapa && mundo.mapa.hbs ? mundo.mapa.playerPhysics : null;
             const Hbs = typeof global.FisicaHbs !== 'undefined' ? global.FisicaHbs : null;
@@ -366,67 +466,83 @@
                 cMask: Hbs ? Hbs.ALL_MASK : 0,
                 pateando: !!pateando,
                 patadaUsada: !!patadaUsada,
-                activePower: tipos[0] || null,
+                activePower,
                 poderes,
                 niveles,
-                // Los power-ups los maneja el servidor: acá no se vencen.
                 powerTimer: 1e9
             };
         }
 
-        /**
-         * Carga la foto del servidor en la copia local y la adelanta hasta el presente.
-         * Fila de cada jugador: [id, x, y, r, pateando, power, vx, vy, patadaUsada, tickTecla, ticksDesde, bits]
-         * equipos: Map id → 'red' | 'blue'.
-         */
         function reconciliar(foto, mapa, equipos, id, bitsActuales) {
-            const mia = foto.j.find(fila => fila[0] === id);
+            let mia = null;
+            for (let i = 0; i < foto.j.length; i += 1) {
+                if (foto.j[i][0] === id) {
+                    mia = foto.j[i];
+                    break;
+                }
+            }
             if (!mia) {
                 reiniciar();
                 return;
             }
             asegurarMundo(mapa);
             miId = id;
-            // Lo último que se dibujó, para que la corrección no se vea como un salto.
-            const antes = puntosDibujados();
+            const antes = puntosDibujados(poolAntes);
 
-            bitsOtros = new Map(foto.j.map(fila => [fila[0], fila[11] | 0]));
-            mundo.players = foto.j.map(fila => jugadorDeFila(fila, equipos.get(fila[0])));
+            bitsOtros.clear();
+            const nJ = foto.j.length;
+            const players = new Array(nJ);
+            for (let i = 0; i < nJ; i += 1) {
+                const fila = foto.j[i];
+                bitsOtros.set(fila[0], fila[11] | 0);
+                players[i] = jugadorDeFila(fila, equipos.get(fila[0]));
+            }
+            mundo.players = players;
+
             const pelota = mundo.ball;
             pelota.x = foto.b[0];
             pelota.y = foto.b[1];
             pelota.r = foto.b[2];
             pelota.vx = foto.b[3] || 0;
             pelota.vy = foto.b[4] || 0;
-            if (mapa && mapa.hbs && mapa.ballPhysics) {
-                pelota.invMass = mapa.ballPhysics.invMass;
-                pelota.bCoef = mapa.ballPhysics.bCoef;
-                pelota.damping = mapa.ballPhysics.damping;
-                pelota.cMask = mapa.ballPhysics.cMask;
-                pelota.cGroup = mapa.ballPhysics.cGroup;
-            }
             const bp = mapa && mapa.hbs && mapa.ballPhysics ? mapa.ballPhysics : null;
+            if (bp) {
+                pelota.invMass = bp.invMass;
+                pelota.bCoef = bp.bCoef;
+                pelota.damping = bp.damping;
+                pelota.cMask = bp.cMask;
+                pelota.cGroup = bp.cGroup;
+            }
             const Hbs = typeof global.FisicaHbs !== 'undefined' ? global.FisicaHbs : null;
-            mundo.extraBalls = (foto.eb || []).map(([ownerId, x, y, r, vx, vy, color]) => ({
-                ownerId,
-                x,
-                y,
-                r,
-                vx: vx || 0,
-                vy: vy || 0,
-                color,
-                invMass: bp ? bp.invMass : pelota.invMass,
-                bCoef: bp ? bp.bCoef : 0.4,
-                damping: bp ? bp.damping : 0.99,
-                cMask: bp ? bp.cMask : (Hbs ? Hbs.ALL_MASK : 0),
-                cGroup: bp ? bp.cGroup : (Hbs ? Hbs.MASK.ball : 0)
-            }));
+            const ebSrc = foto.eb;
+            if (ebSrc && ebSrc.length) {
+                const ebArr = new Array(ebSrc.length);
+                for (let i = 0; i < ebSrc.length; i += 1) {
+                    const [ownerId, x, y, r, vx, vy, color] = ebSrc[i];
+                    ebArr[i] = {
+                        ownerId,
+                        x,
+                        y,
+                        r,
+                        vx: vx || 0,
+                        vy: vy || 0,
+                        color,
+                        invMass: bp ? bp.invMass : pelota.invMass,
+                        bCoef: bp ? bp.bCoef : 0.4,
+                        damping: bp ? bp.damping : 0.99,
+                        cMask: bp ? bp.cMask : (Hbs ? Hbs.ALL_MASK : 0),
+                        cGroup: bp ? bp.cGroup : (Hbs ? Hbs.MASK.ball : 0)
+                    };
+                }
+                mundo.extraBalls = ebArr;
+            } else {
+                mundo.extraBalls = [];
+            }
             mundo.waitingForKickOff = !foto.pr && foto.f === 'SAQUE';
             mundo.golEnCurso = !foto.pr && foto.f === 'GOL';
             mundo.kickoffTeam = foto.s;
             mundo.activePowerUps = [];
 
-            // Vuelve a simular los ticks que el servidor todavía no procesó.
             previas = null;
             const tickTecla = mia[9];
             const ticksDesde = mia[10];
@@ -434,52 +550,57 @@
                 const base = tickTecla + ticksDesde - 1;
                 if (base <= tick && tick - base <= 60) {
                     for (let t = base + 1; t <= tick; t += 1) {
-                        previas = fotoDelMundo();
+                        previas = capturarFotoMundoEn(poolPrevias);
                         paso(historial.has(t) ? historial.get(t) : bitsActuales);
                     }
                 }
             }
 
-            // Corrección suave; si la diferencia es enorme (saque, gol, reconexión) se salta directo.
-            const ahora = puntosEntreTicks();
+            const ahora = puntosEntreTicks(poolActuales);
             const limite = 40 * (mapa.escala || 1);
-            const nuevos = new Map();
+            const limite2 = limite * limite;
+            poolOffsets.clear();
             ahora.forEach((punto, clave) => {
                 const previo = antes.get(clave);
                 if (!previo) return;
                 const dx = previo.x - punto.x;
                 const dy = previo.y - punto.y;
-                if (Math.hypot(dx, dy) <= limite) nuevos.set(clave, { x: dx, y: dy });
+                if (dx * dx + dy * dy <= limite2) escribirPunto(poolOffsets, clave, dx, dy);
             });
-            offsets = nuevos;
+            offsets.clear();
+            poolOffsets.forEach((v, k) => escribirPunto(offsets, k, v.x, v.y));
             versionMundo += 1;
         }
 
-        /**
-         * Lo que hay que dibujar: { pelota: {x, y}, jugadores: Map id → {x, y, pateando} }
-         * (o null si no hay predicción, por ejemplo si mirás como espectador).
-         */
         function estadoActual(ms, extrapolacionMs = 0) {
             if (!mundo) return null;
-            // Las correcciones se van apagando (~60 ms la de los jugadores, ~45 ms la de la pelota).
-            const factorJugador = Math.exp(-Math.max(0, ms) / 60);
-            const factorPelota = Math.exp(-Math.max(0, ms) / 45);
+            const pasoMs = Math.max(0, ms);
+            const factorJugador = Math.exp(-pasoMs / 60);
+            const factorPelota = Math.exp(-pasoMs / 45);
             offsets.forEach((offset, clave) => {
-                const factor = (clave === 'b' || String(clave).startsWith('eb:')) ? factorPelota : factorJugador;
+                const esPelota = clave === 'b' || (clave.length > 3 && clave[0] === 'e' && clave[1] === 'b' && clave[2] === ':');
+                const factor = esPelota ? factorPelota : factorJugador;
                 offset.x *= factor;
                 offset.y *= factor;
             });
-            // Pelota pegada a un jugador (conduciendo): se corrige junto con ese
-            // jugador. Si cada uno se corregía por su lado, la pelota se metía
-            // adentro del jugador o se despegaba y temblaba ("se pega rara").
             const pelota = mundo.ball;
-            const pegado = mundo.players.find(jugador =>
-                Math.hypot(pelota.x - jugador.x, pelota.y - jugador.y) <= pelota.r + jugador.r + 1.5);
+            const players = mundo.players;
+            let pegado = null;
+            for (let i = 0; i < players.length; i += 1) {
+                const j = players[i];
+                const dx = pelota.x - j.x;
+                const dy = pelota.y - j.y;
+                const lim = pelota.r + j.r + 1.5;
+                if (dx * dx + dy * dy <= lim * lim) {
+                    pegado = j;
+                    break;
+                }
+            }
             if (pegado) {
                 const delJugador = offsets.get(pegado.id);
-                offsets.set('b', delJugador ? { x: delJugador.x, y: delJugador.y } : { x: 0, y: 0 });
+                escribirPunto(offsets, 'b', delJugador ? delJugador.x : 0, delJugador ? delJugador.y : 0);
             }
-            const puntos = puntosDibujados();
+            const puntos = puntosDibujados(poolActuales);
             const deltas = deltasExtrapolacion(Math.round(Math.max(0, extrapolacionMs) / MS_TICK));
             if (deltas) {
                 puntos.forEach((punto, clave) => {
@@ -489,22 +610,37 @@
                     punto.y += delta.y;
                 });
             }
-            const jugadores = new Map();
-            mundo.players.forEach(jugador => {
+            poolJugadoresOut.clear();
+            for (let i = 0; i < players.length; i += 1) {
+                const jugador = players[i];
                 const punto = puntos.get(jugador.id);
-                jugadores.set(jugador.id, { x: punto.x, y: punto.y, pateando: jugador.pateando });
-            });
-            const extraBalls = (mundo.extraBalls || []).map(eb => {
-                const punto = puntos.get(`eb:${eb.ownerId}`);
-                return {
-                    ownerId: eb.ownerId,
-                    x: punto ? punto.x : eb.x,
-                    y: punto ? punto.y : eb.y,
-                    r: eb.r,
-                    color: eb.color
-                };
-            });
-            return { pelota: puntos.get('b'), extraBalls, jugadores };
+                let out = poolJugadoresOut.get(jugador.id);
+                if (!out) {
+                    out = { x: punto.x, y: punto.y, pateando: jugador.pateando };
+                    poolJugadoresOut.set(jugador.id, out);
+                } else {
+                    out.x = punto.x;
+                    out.y = punto.y;
+                    out.pateando = jugador.pateando;
+                }
+            }
+            const extras = mundo.extraBalls;
+            let extraBalls = [];
+            if (extras && extras.length) {
+                extraBalls = new Array(extras.length);
+                for (let i = 0; i < extras.length; i += 1) {
+                    const eb = extras[i];
+                    const punto = puntos.get(`eb:${eb.ownerId}`);
+                    extraBalls[i] = {
+                        ownerId: eb.ownerId,
+                        x: punto ? punto.x : eb.x,
+                        y: punto ? punto.y : eb.y,
+                        r: eb.r,
+                        color: eb.color
+                    };
+                }
+            }
+            return { pelota: puntos.get('b'), extraBalls, jugadores: poolJugadoresOut };
         }
 
         return { avanzar, proximoTick, reconciliar, estadoActual, reiniciar, get tick() { return tick; } };

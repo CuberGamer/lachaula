@@ -63,12 +63,12 @@ body::before {
 }
 
 body::after {
-    opacity: .3;
+    opacity: .26;
     background:
-        radial-gradient(ellipse at 20% 35%, var(--retro-star-cyan) 0 1px, transparent 7%),
-        radial-gradient(ellipse at 74% 66%, var(--retro-star-warm) 0 1px, transparent 10%),
-        radial-gradient(ellipse at 88% 17%, var(--retro-red) 0 1px, transparent 8%);
-    filter: blur(2px);
+        radial-gradient(ellipse at 20% 35%, var(--retro-star-cyan) 0, transparent 9%),
+        radial-gradient(ellipse at 74% 66%, var(--retro-star-warm) 0, transparent 12%),
+        radial-gradient(ellipse at 88% 17%, var(--retro-red) 0, transparent 10%);
+    will-change: transform;
     animation: retroParallax 23s ease-in-out infinite alternate;
 }
 
@@ -143,7 +143,6 @@ body::after {
     opacity: .12;
     background-image: radial-gradient(var(--retro-star) 1px, transparent 1.5px);
     background-size: 8px 8px;
-    mix-blend-mode: overlay;
 }
 
 .settings-card > *,
