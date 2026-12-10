@@ -571,11 +571,14 @@
                             superTiro: !!ev.superTiro,
                             diferirTiro: true
                         });
+                        let huboNotif = false;
                         notifs.forEach(n => {
                             if (n.tipo === 'atajada' || n.tipo === 'tiro') {
                                 callbacks.onEmitNotificacion(n);
+                                huboNotif = true;
                             }
                         });
+                        if (huboNotif) callbacks.onEmitEstadoSala();
                     }
                 });
                 f.touchEvents.length = 0;
@@ -633,11 +636,14 @@
                 }
             } else if (partido.puntuacion && partido.fase !== 'GOL') {
                 const notifsTiros = partido.puntuacion.actualizarTirosPendientes(partido.tick, f.ball);
+                let huboNotifTiro = false;
                 notifsTiros.forEach(n => {
                     if (n.tipo === 'tiro' || n.tipo === 'atajada') {
                         callbacks.onEmitNotificacion(n);
+                        huboNotifTiro = true;
                     }
                 });
+                if (huboNotifTiro) callbacks.onEmitEstadoSala();
             }
 
             if (!partido.practica && Repeticion) {

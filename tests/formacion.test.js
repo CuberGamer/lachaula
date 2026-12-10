@@ -169,4 +169,194 @@ test('construirResumenStatsJugador calcula MVP, radar y barras normalizadas', ()
     assert.equal(sinDatos.stats.puntos, 0);
 });
 
+test('asegurarLideresEquipos asigna y mantiene un lider en cancha por cada equipo activo', () => {
+    const j1 = { id: 'r1', nombre: 'Uno', equipo: 'red', desconectado: null, bloqueadoTactica: true };
+    const j2 = { id: 'r2', nombre: 'Dos', equipo: 'red', desconectado: null, bloqueadoTactica: false };
+    const j3 = { id: 's1', nombre: 'Sup', equipo: null, desconectado: null, bloqueadoTactica: true };
+    const res = Formacion.asegurarLideresEquipos({
+        jugadores: [j1, j2, j3],
+        lideres: { red: null, blue: 'viejo' },
+        bloqueoFormacionEquipo: { red: false, blue: true }
+    });
+    assert.equal(res.lideres.red, 'r1');
+    assert.equal(res.lideres.blue, null);
+    assert.equal(res.bloqueoFormacionEquipo.blue, false);
+    assert.equal(j1.bloqueadoTactica, false);
+    assert.equal(j3.bloqueadoTactica, false);
 
+    // Si el lider actual se desconecta y hay otro conectado, pasa el liderazgo al conectado
+    j1.desconectado = Date.now();
+    const resDesc = Formacion.asegurarLideresEquipos({
+        jugadores: [j1, j2, j3],
+        lideres: res.lideres,
+        bloqueoFormacionEquipo: res.bloqueoFormacionEquipo
+    });
+    assert.equal(resDesc.lideres.red, 'r2');
+});
+
+test('puedeMoverEnTactica respeta banca, admin, lider, bloqueo de equipo y bloqueo individual', () => {
+    const rLider = { id: 'r1', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const rComp = { id: 'r2', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const rBloq = { id: 'r3', equipo: 'red', admin: false, bloqueadoTactica: true };
+    const suplente = { id: 's1', equipo: null, admin: false, bloqueadoTactica: false };
+    const suplenteAdmin = { id: 'sa', equipo: null, admin: true, bloqueadoTactica: false };
+    const sala = {
+        config: { equiposBloqueados: false },
+        jugadores: [rLider, rComp, rBloq, suplente, suplenteAdmin],
+        lideres: { red: 'r1', blue: null },
+        bloqueoFormacionEquipo: { red: false, blue: false }
+    };
+
+    // Jugador en banca NO puede mover posiciones ni formacion (salvo admin)
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: suplente, objetivo: rComp, destinoEquipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: suplente, equipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: suplenteAdmin, objetivo: rComp, destinoEquipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: suplenteAdmin, equipo: 'red', sala }).ok, true);
+
+    // Companero en cancha sin bloqueos puede moverse, mover companeros y cambiar formacion
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rComp, destinoEquipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rLider, destinoEquipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: rComp, equipo: 'red', sala }).ok, true);
+
+    // Companero no-lider NO puede mandar ni sacar gente de la banca, pero si puede irse a la banca
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rBloq, destinoEquipo: null, sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: suplente, destinoEquipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rComp, destinoEquipo: null, sala }).ok, true);
+
+    // Lider SI puede mandar companeros a la banca y sacar suplentes de la banca
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rComp, destinoEquipo: null, sala }).ok, true);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: suplente, destinoEquipo: 'red', sala }).ok, true);
+
+    // Jugador bloqueado individualmente NO puede moverse ni mover companeros ni cambiar formacion, pero si irse a la banca
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rBloq, objetivo: rBloq, destinoEquipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rBloq, objetivo: rComp, destinoEquipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: rBloq, equipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rBloq, objetivo: rBloq, destinoEquipo: null, sala }).ok, true);
+
+    // Si el equipo esta bloqueado por el lider, solo el lider (o admin) puede mover posiciones o cambiar formacion
+    sala.bloqueoFormacionEquipo.red = true;
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rComp, destinoEquipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: rComp, equipo: 'red', sala }).ok, false);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rComp, destinoEquipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeEditarFormacionEquipo({ actor: rLider, equipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rComp, objetivo: rComp, destinoEquipo: null, sala }).ok, true);
+
+    // Lider saliendo a la banca con companeros en cancha exige elegir nuevo lider
+    const sinLider = Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rLider, destinoEquipo: null, sala });
+    assert.equal(sinLider.ok, false);
+    assert.equal(sinLider.requiereNuevoLider, true);
+
+    const conLider = Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rLider, destinoEquipo: null, nuevoLiderId: 'r2', sala });
+    assert.equal(conLider.ok, true);
+    assert.equal(conLider.nuevoLider.id, 'r2');
+
+    // Si es el ultimo jugador del equipo, puede ir al banco directo
+    sala.jugadores = [rLider, suplente];
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rLider, destinoEquipo: null, sala }).ok, true);
+});
+
+test('puedeIntercambiarEnTactica valida permisos de lider, banca y bloqueos al intercambiar', () => {
+    const rLider = { id: 'r1', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const rComp = { id: 'r2', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const bLider = { id: 'b1', equipo: 'blue', admin: false, bloqueadoTactica: false };
+    const sup = { id: 's1', equipo: null, admin: false, bloqueadoTactica: false };
+    const sala = {
+        config: { equiposBloqueados: false },
+        jugadores: [rLider, rComp, bLider, sup],
+        lideres: { red: 'r1', blue: 'b1' },
+        bloqueoFormacionEquipo: { red: false, blue: false }
+    };
+
+    // Companero no-lider puede intercambiar posiciones en cancha si no esta bloqueado
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rComp, jugadorA: rComp, jugadorB: rLider, sala }).ok, true);
+    // Companero no-lider NO puede intercambiar con alguien de la banca ni con rival
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rComp, jugadorA: rComp, jugadorB: sup, sala }).ok, false);
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rComp, jugadorA: rComp, jugadorB: bLider, sala }).ok, false);
+    // Suplente no-admin NO puede intercambiar
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: sup, jugadorA: rComp, jugadorB: rLider, sala }).ok, false);
+    // Lider SI puede intercambiar a un companero con alguien de la banca
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rLider, jugadorA: rComp, jugadorB: sup, sala }).ok, true);
+    // Si el lider se intercambia a si mismo con alguien de la banca teniendo companeros, exige nuevo lider
+    const sinLider = Formacion.puedeIntercambiarEnTactica({ actor: rLider, jugadorA: rLider, jugadorB: sup, sala });
+    assert.equal(sinLider.ok, false);
+    assert.equal(sinLider.requiereNuevoLider, true);
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rLider, jugadorA: rLider, jugadorB: sup, nuevoLiderId: 'r2', sala }).ok, true);
+});
+
+test('admin asigna lider de cualquier equipo y lider puede mover al admin de su equipo al banco', () => {
+    const rLider = { id: 'r1', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const rAdmin = { id: 'ra', equipo: 'red', admin: true, bloqueadoTactica: false };
+    const bLider = { id: 'b1', equipo: 'blue', admin: false, bloqueadoTactica: false };
+    const bComp = { id: 'b2', equipo: 'blue', admin: false, bloqueadoTactica: false };
+    const sup = { id: 's1', equipo: null, admin: false, bloqueadoTactica: false };
+    const sala = {
+        config: { equiposBloqueados: true },
+        jugadores: [rLider, rAdmin, bLider, bComp, sup],
+        lideres: { red: 'r1', blue: 'b1' },
+        bloqueoFormacionEquipo: { red: true, blue: true }
+    };
+
+    // El admin en rojo puede asignar como lider de azul a otro jugador de azul
+    assert.equal(Formacion.puedeDesignarLiderEquipo({ actor: rAdmin, objetivo: bComp, sala }).ok, true);
+    // Un jugador normal de rojo NO puede asignar lider en azul
+    assert.equal(Formacion.puedeDesignarLiderEquipo({ actor: rLider, objetivo: bComp, sala }).ok, false);
+
+    // El lider (no admin) de rojo SI puede mandar al banco al admin que juega en rojo (incluso con equipos bloqueados)
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: rAdmin, destinoEquipo: null, sala }).ok, true);
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: rLider, jugadorA: rAdmin, jugadorB: sup, sala }).ok, true);
+    // Pero el lider de rojo NO puede mandar al banco a alguien del equipo azul
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: rLider, objetivo: bComp, destinoEquipo: null, sala }).ok, false);
+});
+
+test('jugadores en el banco pueden solicitar unirse y lider o admin responden solicitudes', () => {
+    const rLider = { id: 'r1', equipo: 'red', admin: false };
+    const bComp = { id: 'b2', equipo: 'blue', admin: false };
+    const sup = { id: 's1', equipo: null, admin: false };
+    const supAdmin = { id: 'sa', equipo: null, admin: true };
+    const sala = {
+        jugadores: [rLider, bComp, sup, supAdmin],
+        lideres: { red: 'r1', blue: null }
+    };
+
+    assert.equal(Formacion.puedeSolicitarEquipo({ actor: sup, equipo: 'red' }).ok, true);
+    assert.equal(Formacion.puedeSolicitarEquipo({ actor: sup, equipo: 'blue' }).ok, true);
+    assert.equal(Formacion.puedeSolicitarEquipo({ actor: rLider, equipo: 'blue' }).ok, false);
+
+    assert.equal(Formacion.puedeResponderSolicitud({ actor: rLider, objetivo: sup, equipo: 'red', sala }).ok, true);
+    assert.equal(Formacion.puedeResponderSolicitud({ actor: rLider, objetivo: sup, equipo: 'blue', sala }).ok, false);
+    assert.equal(Formacion.puedeResponderSolicitud({ actor: supAdmin, objetivo: sup, equipo: 'blue', sala }).ok, true);
+    assert.equal(Formacion.puedeResponderSolicitud({ actor: bComp, objetivo: sup, equipo: 'blue', sala }).ok, false);
+
+    const limpias = Formacion.limpiarSolicitudesEquipo({
+        jugadores: sala.jugadores,
+        solicitudesEquipo: { red: ['s1', 'r1', 's1', 'fantasma'], blue: ['b2', 'sa'] }
+    });
+    assert.deepEqual(limpias, { red: ['s1'], blue: ['sa'] });
+});
+
+test('admin tiene control total para mover, intercambiar y asignar lideres en cualquier equipo o banca', () => {
+    const adminRed = { id: 'ar', equipo: 'red', admin: true, bloqueadoTactica: false };
+    const rLider = { id: 'r1', equipo: 'red', admin: false, bloqueadoTactica: false };
+    const bLider = { id: 'b1', equipo: 'blue', admin: false, bloqueadoTactica: false };
+    const bComp = { id: 'b2', equipo: 'blue', admin: false, bloqueadoTactica: false };
+    const sup = { id: 's1', equipo: null, admin: false, bloqueadoTactica: false };
+    const sala = {
+        config: { equiposBloqueados: true },
+        jugadores: [adminRed, rLider, bLider, bComp, sup],
+        lideres: { red: 'r1', blue: 'b1' },
+        bloqueoFormacionEquipo: { red: true, blue: true }
+    };
+
+    // Admin en rojo puede mover al lider de azul al banco o a rojo directamente
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: adminRed, objetivo: bLider, destinoEquipo: null, sala }).ok, true);
+    assert.equal(Formacion.puedeMoverEnTactica({ actor: adminRed, objetivo: bLider, destinoEquipo: 'red', sala }).ok, true);
+
+    // Admin en rojo puede intercambiar jugadores de azul entre si, con rojo o con el banco
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: adminRed, jugadorA: bLider, jugadorB: sup, sala }).ok, true);
+    assert.equal(Formacion.puedeIntercambiarEnTactica({ actor: adminRed, jugadorA: rLider, jugadorB: bComp, sala }).ok, true);
+
+    // Admin puede asignar lider directamente a un jugador del banco hacia cualquier equipo
+    const desBanco = Formacion.puedeDesignarLiderEquipo({ actor: adminRed, objetivo: sup, equipoDestino: 'blue', sala });
+    assert.equal(desBanco.ok, true);
+    assert.equal(desBanco.equipo, 'blue');
+});

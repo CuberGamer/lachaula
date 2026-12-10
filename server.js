@@ -361,10 +361,23 @@ function estadoSalaPublico(room, jugador = null) {
             equipo: j.equipo,
             formacion: j.formacion || null,
             admin: j.admin,
+            bloqueadoTactica: !!j.bloqueadoTactica,
             avatar: j.avatar,
             escribiendo: !!j.escribiendo,
             desconectado: !!j.desconectado
         })),
+        lideres: {
+            red: (room.lideres && room.lideres.red) || null,
+            blue: (room.lideres && room.lideres.blue) || null
+        },
+        bloqueoFormacionEquipo: {
+            red: !!(room.bloqueoFormacionEquipo && room.bloqueoFormacionEquipo.red),
+            blue: !!(room.bloqueoFormacionEquipo && room.bloqueoFormacionEquipo.blue)
+        },
+        solicitudesEquipo: {
+            red: Array.isArray(room.solicitudesEquipo && room.solicitudesEquipo.red) ? [...room.solicitudesEquipo.red] : [],
+            blue: Array.isArray(room.solicitudesEquipo && room.solicitudesEquipo.blue) ? [...room.solicitudesEquipo.blue] : []
+        },
         tiempos: TIEMPOS_VALIDOS,
         golesValidos: GOLES_VALIDOS,
         modos: MODOS_VALIDOS,
@@ -456,6 +469,22 @@ function asegurarFormacionesSala(room, reiniciarTodos = false) {
     });
 }
 
+function asegurarLideresSala(room) {
+    if (!room || !Array.isArray(room.jugadores)) return;
+    const res = Formacion.asegurarLideresEquipos({
+        jugadores: room.jugadores,
+        lideres: room.lideres || { red: null, blue: null },
+        bloqueoFormacionEquipo: room.bloqueoFormacionEquipo || { red: false, blue: false }
+    });
+    room.lideres = res.lideres;
+    room.bloqueoFormacionEquipo = res.bloqueoFormacionEquipo;
+    room.solicitudesEquipo = Formacion.limpiarSolicitudesEquipo({
+        jugadores: room.jugadores,
+        solicitudesEquipo: room.solicitudesEquipo || { red: [], blue: [] }
+    });
+    return res;
+}
+
 function removerJugadorDeSala(room, jugador, motivo = null) {
     const idx = room.jugadores.findIndex(j => j.id === jugador.id);
     if (idx === -1) return;
@@ -469,6 +498,9 @@ function removerJugadorDeSala(room, jugador, motivo = null) {
     if (room.jugadores.length === 0) {
         room.partido = null;
         room.hostId = null;
+        room.lideres = { red: null, blue: null };
+        room.bloqueoFormacionEquipo = { red: false, blue: false };
+        room.solicitudesEquipo = { red: [], blue: [] };
         rooms.delete(room.id);
         emitirListaSalas();
         return;
@@ -476,6 +508,7 @@ function removerJugadorDeSala(room, jugador, motivo = null) {
 
     asegurarAdmin(room);
     const cambioHost = asegurarHost(room);
+    asegurarLideresSala(room);
     if (cambioHost && room.partido) {
         room.partido = null;
         io.to(room.id).emit('partido:detenido', { puntuacion: null, resumenActivo: true });
@@ -555,6 +588,7 @@ io.on('connection', (socket) => {
             equipo: 'red',
             formacion: Formacion.posicionFormacionPorDefecto('red', 0),
             admin: true,
+            bloqueadoTactica: false,
             avatar: limpiarAvatar(data.avatar),
             escribiendo: false,
             desconectado: null
@@ -588,6 +622,9 @@ io.on('connection', (socket) => {
             privada: !!data.privada,
             maxJugadores,
             jugadores: [jugador],
+            lideres: { red: playerId, blue: null },
+            bloqueoFormacionEquipo: { red: false, blue: false },
+            solicitudesEquipo: { red: [], blue: [] },
             config,
             mapasCustom: [],
             mapa: construirMapa(config.mapaId, config.modo, config.tamano),
@@ -636,6 +673,7 @@ io.on('connection', (socket) => {
                 }
                 existente.socketId = socket.id;
                 existente.desconectado = null;
+                asegurarLideresSala(room);
                 socketToRoom.set(socket.id, room.id);
                 socket.join(room.id);
                 if (typeof cb === 'function') {
@@ -688,12 +726,14 @@ io.on('connection', (socket) => {
             equipo: equipoInicial,
             formacion: equipoInicial ? Formacion.posicionFormacionPorDefecto(equipoInicial, ordenEquipo) : null,
             admin: room.jugadores.length === 0,
+            bloqueadoTactica: false,
             avatar: limpiarAvatar(data.avatar),
             escribiendo: false,
             desconectado: null
         };
 
         room.jugadores.push(jugador);
+        asegurarLideresSala(room);
         room.vaciaDesde = null;
         socketToRoom.set(socket.id, room.id);
         socket.join(room.id);
@@ -737,27 +777,19 @@ io.on('connection', (socket) => {
         const objetivo = room.jugadores.find(j => j.id === data.jugadorId);
         if (!objetivo) return typeof cb === 'function' && cb({ error: 'Jugador no encontrado.' });
         const equipo = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
-        const mismoEquipoEnCancha = !!(
-            objetivo.equipo
-            && (objetivo.equipo === 'red' || objetivo.equipo === 'blue')
-            && jugador.equipo === objetivo.equipo
-            && equipo === objetivo.equipo
-        );
-        const esRival = !!(
-            objetivo.equipo
-            && (objetivo.equipo === 'red' || objetivo.equipo === 'blue')
-            && jugador.equipo
-            && jugador.equipo !== objetivo.equipo
-        );
-        if (objetivo.id !== jugador.id) {
-            if (esRival) {
-                return typeof cb === 'function' && cb({ error: 'No podés mover jugadores del equipo rival.' });
-            }
-            if (!mismoEquipoEnCancha && !jugador.admin) {
-                return typeof cb === 'function' && cb({ error: 'Solo podés mover jugadores de tu propio equipo en la formación.' });
-            }
-        } else if (!jugador.admin && room.config.equiposBloqueados && objetivo.equipo !== equipo) {
-            return typeof cb === 'function' && cb({ error: 'Solo el admin puede cambiar de equipo.' });
+        const nuevoLiderId = data.nuevoLiderId ? String(data.nuevoLiderId) : null;
+        const perm = Formacion.puedeMoverEnTactica({
+            actor: jugador,
+            objetivo,
+            destinoEquipo: equipo,
+            nuevoLiderId,
+            sala: room
+        });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({
+                error: perm.error,
+                ...(perm.requiereNuevoLider ? { requiereNuevoLider: true, equipoOrigen: perm.equipoOrigen } : {})
+            });
         }
         let cantEnEquipo = 0;
         if (equipo) {
@@ -769,8 +801,14 @@ io.on('connection', (socket) => {
                 }
             }
         }
+        if (perm.nuevoLider && perm.equipoOrigen) {
+            room.lideres = room.lideres || { red: null, blue: null };
+            room.lideres[perm.equipoOrigen] = perm.nuevoLider.id;
+            perm.nuevoLider.bloqueadoTactica = false;
+        }
         const cambioEquipo = objetivo.equipo !== equipo;
         objetivo.equipo = equipo;
+        if (cambioEquipo) objetivo.bloqueadoTactica = false;
         if (equipo) {
             const formacionManual = data.formacion ? Formacion.clampFormacionEquipo(data.formacion, equipo) : null;
             if (formacionManual) {
@@ -780,6 +818,10 @@ io.on('connection', (socket) => {
             }
         } else {
             objetivo.formacion = null;
+        }
+        asegurarLideresSala(room);
+        if (perm.nuevoLider) {
+            emitirMensajeSistema(room, `${perm.nuevoLider.nombre} asumió como líder del equipo.`);
         }
         emitirEstadoSala(room);
         if (typeof cb === 'function') cb({ ok: true });
@@ -791,9 +833,9 @@ io.on('connection', (socket) => {
         const { room, jugador } = ctx;
         const equipoPedido = data && (data.equipo === 'red' || data.equipo === 'blue') ? data.equipo : null;
         if (equipoPedido) {
-            const habilitado = jugador.equipo === equipoPedido || (jugador.admin && !jugador.equipo);
-            if (!habilitado) {
-                return typeof cb === 'function' && cb({ error: 'No podés cambiar la formación del equipo rival.' });
+            const perm = Formacion.puedeEditarFormacionEquipo({ actor: jugador, equipo: equipoPedido, sala: room });
+            if (!perm.ok) {
+                return typeof cb === 'function' && cb({ error: perm.error });
             }
             let ord = 0;
             room.jugadores.forEach(j => {
@@ -816,9 +858,9 @@ io.on('connection', (socket) => {
         const { room, jugador } = ctx;
         const equipo = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
         if (!equipo) return typeof cb === 'function' && cb({ error: 'Equipo inválido.' });
-        const habilitado = jugador.equipo === equipo || (jugador.admin && !jugador.equipo);
-        if (!habilitado) {
-            return typeof cb === 'function' && cb({ error: 'No podés cambiar la formación del equipo rival.' });
+        const perm = Formacion.puedeEditarFormacionEquipo({ actor: jugador, equipo, sala: room });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({ error: perm.error });
         }
         const miembros = room.jugadores.filter(j => j.equipo === equipo);
         const posiciones = Formacion.aplicarFormacionEquipo(equipo, String(data.formacionId || ''), miembros.length);
@@ -840,11 +882,19 @@ io.on('connection', (socket) => {
         }
         const eqA = jugadorA.equipo === 'red' || jugadorA.equipo === 'blue' ? jugadorA.equipo : null;
         const eqB = jugadorB.equipo === 'red' || jugadorB.equipo === 'blue' ? jugadorB.equipo : null;
-        const ambosEnMiEquipo = !!(jugador.equipo && eqA === jugador.equipo && eqB === jugador.equipo);
-        const tocaRival = !!((eqA && jugador.equipo && eqA !== jugador.equipo) || (eqB && jugador.equipo && eqB !== jugador.equipo));
-        const adminEnBanco = !!(jugador.admin && !tocaRival && (!jugador.equipo || eqA === jugador.equipo || eqB === jugador.equipo));
-        if (!ambosEnMiEquipo && !adminEnBanco) {
-            return typeof cb === 'function' && cb({ error: 'Solo podés intercambiar jugadores dentro de tu propio equipo.' });
+        const nuevoLiderId = data.nuevoLiderId ? String(data.nuevoLiderId) : null;
+        const perm = Formacion.puedeIntercambiarEnTactica({
+            actor: jugador,
+            jugadorA,
+            jugadorB,
+            nuevoLiderId,
+            sala: room
+        });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({
+                error: perm.error,
+                ...(perm.requiereNuevoLider ? { requiereNuevoLider: true, equipoOrigen: perm.equipoOrigen } : {})
+            });
         }
         const fallbackPara = target => {
             if (target.equipo !== 'red' && target.equipo !== 'blue') return null;
@@ -852,11 +902,175 @@ io.on('connection', (socket) => {
             const idx = Math.max(0, lista.findIndex(j => j.id === target.id));
             return Formacion.posicionFormacionPorDefecto(target.equipo, idx);
         };
+        if (perm.nuevoLider && perm.equipoOrigen) {
+            room.lideres = room.lideres || { red: null, blue: null };
+            room.lideres[perm.equipoOrigen] = perm.nuevoLider.id;
+            perm.nuevoLider.bloqueadoTactica = false;
+        }
         const ok = Formacion.intercambiarJugadoresTactica(jugadorA, jugadorB, {
             posFallbackA: fallbackPara(jugadorA),
             posFallbackB: fallbackPara(jugadorB)
         });
         if (!ok) return typeof cb === 'function' && cb({ error: 'No se pudo intercambiar los jugadores.' });
+        if (eqA !== eqB) {
+            jugadorA.bloqueadoTactica = false;
+            jugadorB.bloqueadoTactica = false;
+        }
+        asegurarLideresSala(room);
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true });
+    });
+
+    socket.on('sala:bloquearFormacion', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const equipo = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
+        if (!equipo) return typeof cb === 'function' && cb({ error: 'Equipo inválido.' });
+        const esLider = !!(room.lideres && room.lideres[equipo] === jugador.id);
+        if (!esLider && !jugador.admin) {
+            return typeof cb === 'function' && cb({ error: 'Solo el líder del equipo o el admin puede bloquear las posiciones.' });
+        }
+        room.bloqueoFormacionEquipo = room.bloqueoFormacionEquipo || { red: false, blue: false };
+        const siguiente = typeof data.bloqueado === 'boolean' ? data.bloqueado : !room.bloqueoFormacionEquipo[equipo];
+        room.bloqueoFormacionEquipo[equipo] = !!siguiente;
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true, bloqueado: room.bloqueoFormacionEquipo[equipo] });
+    });
+
+    socket.on('sala:bloquearJugadorTactica', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const objetivo = room.jugadores.find(j => j.id === data.jugadorId);
+        if (!objetivo || (objetivo.equipo !== 'red' && objetivo.equipo !== 'blue')) {
+            return typeof cb === 'function' && cb({ error: 'Solo podés bloquear jugadores en cancha.' });
+        }
+        const eq = objetivo.equipo;
+        const esLider = !!(room.lideres && room.lideres[eq] === jugador.id);
+        if (!esLider && !jugador.admin) {
+            return typeof cb === 'function' && cb({ error: 'Solo el líder del equipo o el admin puede bloquear jugadores.' });
+        }
+        if (!jugador.admin && room.lideres && room.lideres[eq] === objetivo.id) {
+            return typeof cb === 'function' && cb({ error: 'No podés bloquear al líder del equipo.' });
+        }
+        if (objetivo.admin && !jugador.admin) {
+            return typeof cb === 'function' && cb({ error: 'No podés bloquear a un admin.' });
+        }
+        if (objetivo.id === jugador.id) {
+            return typeof cb === 'function' && cb({ error: 'No podés bloquearte a vos mismo.' });
+        }
+        objetivo.bloqueadoTactica = typeof data.bloqueado === 'boolean' ? data.bloqueado : !objetivo.bloqueadoTactica;
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true, bloqueado: objetivo.bloqueadoTactica });
+    });
+
+    socket.on('sala:designarLider', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const objetivo = room.jugadores.find(j => j.id === data.jugadorId);
+        const equipoDestino = data.equipo === 'red' || data.equipo === 'blue' ? data.equipo : null;
+        const perm = Formacion.puedeDesignarLiderEquipo({
+            actor: jugador,
+            objetivo,
+            equipoDestino,
+            sala: room
+        });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({ error: perm.error });
+        }
+        const eq = perm.equipo;
+        if (objetivo.equipo !== eq) {
+            const cantEnEquipo = room.jugadores.filter(j => j.equipo === eq && j.id !== objetivo.id).length;
+            if (room.maxJugadores > 0) {
+                const maxPorEquipo = Math.floor(room.maxJugadores / 2);
+                if (cantEnEquipo >= maxPorEquipo) {
+                    return typeof cb === 'function' && cb({ error: 'Ese equipo ya está completo.' });
+                }
+            }
+            objetivo.equipo = eq;
+            objetivo.formacion = Formacion.posicionFormacionPorDefecto(eq, cantEnEquipo);
+            asegurarLideresSala(room);
+        }
+        room.lideres = room.lideres || { red: null, blue: null };
+        room.lideres[eq] = objetivo.id;
+        objetivo.bloqueadoTactica = false;
+        emitirMensajeSistema(room, `${objetivo.nombre} ahora es líder del equipo.`);
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true });
+    });
+
+    socket.on('sala:solicitarEquipo', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const perm = Formacion.puedeSolicitarEquipo({ actor: jugador, equipo: data.equipo });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({ error: perm.error });
+        }
+        const eq = perm.equipo;
+        room.solicitudesEquipo = Formacion.limpiarSolicitudesEquipo({
+            jugadores: room.jugadores,
+            solicitudesEquipo: room.solicitudesEquipo || { red: [], blue: [] }
+        });
+        const lista = room.solicitudesEquipo[eq];
+        const idx = lista.indexOf(jugador.id);
+        let solicitando = false;
+        if (idx >= 0) {
+            lista.splice(idx, 1);
+            solicitando = false;
+        } else {
+            lista.push(jugador.id);
+            solicitando = true;
+            const clubId = room.config && room.config.clubes && room.config.clubes[eq];
+            const club = Clubes && Clubes.obtenerClubPorId ? Clubes.obtenerClubPorId(clubId, eq) : null;
+            const nombreEq = (club && club.nombre) || (eq === 'blue' ? 'Azul' : 'Rojo');
+            emitirMensajeSistema(room, `${jugador.nombre} solicitó unirse a ${nombreEq}.`);
+        }
+        emitirEstadoSala(room);
+        if (typeof cb === 'function') cb({ ok: true, solicitando });
+    });
+
+    socket.on('sala:responderSolicitud', (data = {}, cb) => {
+        const ctx = obtenerContexto();
+        if (!ctx) return typeof cb === 'function' && cb({ error: 'No estás en ninguna sala.' });
+        const { room, jugador } = ctx;
+        const objetivo = room.jugadores.find(j => j.id === data.jugadorId);
+        const perm = Formacion.puedeResponderSolicitud({
+            actor: jugador,
+            objetivo,
+            equipo: data.equipo,
+            sala: room
+        });
+        if (!perm.ok) {
+            return typeof cb === 'function' && cb({ error: perm.error });
+        }
+        const eq = perm.equipo;
+        const aceptar = data.aceptar !== false;
+        room.solicitudesEquipo = Formacion.limpiarSolicitudesEquipo({
+            jugadores: room.jugadores,
+            solicitudesEquipo: room.solicitudesEquipo || { red: [], blue: [] }
+        });
+        if (aceptar) {
+            const cantEnEquipo = room.jugadores.filter(j => j.equipo === eq && j.id !== objetivo.id).length;
+            if (room.maxJugadores > 0) {
+                const maxPorEquipo = Math.floor(room.maxJugadores / 2);
+                if (cantEnEquipo >= maxPorEquipo) {
+                    return typeof cb === 'function' && cb({ error: 'Ese equipo ya está completo.' });
+                }
+            }
+            objetivo.equipo = eq;
+            objetivo.bloqueadoTactica = false;
+            objetivo.formacion = Formacion.posicionFormacionPorDefecto(eq, cantEnEquipo);
+            asegurarLideresSala(room);
+            const clubId = room.config && room.config.clubes && room.config.clubes[eq];
+            const club = Clubes && Clubes.obtenerClubPorId ? Clubes.obtenerClubPorId(clubId, eq) : null;
+            const nombreEq = (club && club.nombre) || (eq === 'blue' ? 'Azul' : 'Rojo');
+            emitirMensajeSistema(room, `${objetivo.nombre} se unió a ${nombreEq}.`);
+        } else {
+            room.solicitudesEquipo[eq] = room.solicitudesEquipo[eq].filter(id => id !== objetivo.id);
+        }
         emitirEstadoSala(room);
         if (typeof cb === 'function') cb({ ok: true });
     });
@@ -1177,6 +1391,7 @@ io.on('connection', (socket) => {
         jugador.desconectado = Date.now();
         jugador.escribiendo = false;
         asegurarAdmin(room);
+        asegurarLideresSala(room);
         emitirEstadoSala(room);
     });
 });

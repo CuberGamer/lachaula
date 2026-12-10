@@ -323,6 +323,303 @@
         };
     }
 
+    function normalizarEquipo(eq) {
+        return eq === 'red' || eq === 'blue' ? eq : null;
+    }
+
+    /**
+     * Garantiza que cada equipo con al menos un jugador en cancha tenga un líder válido en cancha.
+     * Si un equipo queda vacío, limpia su líder y su bloqueo de posiciones.
+     */
+    function asegurarLideresEquipos({ jugadores = [], lideres = {}, bloqueoFormacionEquipo = {} } = {}) {
+        const lista = Array.isArray(jugadores) ? jugadores : [];
+        const siguientesLideres = {
+            red: lideres && lideres.red ? String(lideres.red) : null,
+            blue: lideres && lideres.blue ? String(lideres.blue) : null
+        };
+        const siguienteBloqueo = {
+            red: !!(bloqueoFormacionEquipo && bloqueoFormacionEquipo.red),
+            blue: !!(bloqueoFormacionEquipo && bloqueoFormacionEquipo.blue)
+        };
+        const cambios = [];
+
+        ['red', 'blue'].forEach(eq => {
+            const enEquipo = lista.filter(j => j && j.equipo === eq);
+            if (!enEquipo.length) {
+                siguientesLideres[eq] = null;
+                siguienteBloqueo[eq] = false;
+                return;
+            }
+            const actualId = siguientesLideres[eq];
+            const actual = actualId ? enEquipo.find(j => j.id === actualId) : null;
+            const conectados = enEquipo.filter(j => !j.desconectado);
+            if (!actual || (actual.desconectado && conectados.length > 0)) {
+                const elegido = conectados[0] || enEquipo[0];
+                siguientesLideres[eq] = elegido.id;
+                elegido.bloqueadoTactica = false;
+                if (actualId !== elegido.id) {
+                    cambios.push({ equipo: eq, liderId: elegido.id, nombre: elegido.nombre });
+                }
+            }
+        });
+
+        lista.forEach(j => {
+            if (!j) return;
+            if (j.equipo !== 'red' && j.equipo !== 'blue') {
+                j.bloqueadoTactica = false;
+            }
+        });
+
+        return {
+            lideres: siguientesLideres,
+            bloqueoFormacionEquipo: siguienteBloqueo,
+            cambios
+        };
+    }
+
+    function validarSalidaLider({ objetivo, destinoEquipo, nuevoLiderId = null, jugadores = [], lideres = {} }) {
+        if (!objetivo) return { ok: true };
+        const eqOrigen = normalizarEquipo(objetivo.equipo);
+        const eqDestino = normalizarEquipo(destinoEquipo);
+        if (!eqOrigen || eqDestino === eqOrigen) return { ok: true };
+        if (lideres[eqOrigen] !== objetivo.id) return { ok: true };
+
+        const companeros = (Array.isArray(jugadores) ? jugadores : [])
+            .filter(j => j && j.equipo === eqOrigen && j.id !== objetivo.id);
+        if (!companeros.length) return { ok: true };
+
+        if (nuevoLiderId) {
+            const elegido = companeros.find(j => j.id === nuevoLiderId);
+            if (!elegido) {
+                return {
+                    ok: false,
+                    requiereNuevoLider: true,
+                    equipoOrigen: eqOrigen,
+                    error: 'El nuevo líder debe ser un compañero de tu equipo en cancha.'
+                };
+            }
+            return { ok: true, nuevoLider: elegido, equipoOrigen: eqOrigen };
+        }
+
+        return {
+            ok: false,
+            requiereNuevoLider: true,
+            equipoOrigen: eqOrigen,
+            error: 'Elegí un compañero en cancha como nuevo líder antes de salir del equipo.'
+        };
+    }
+
+    function puedeMoverEnTactica({ actor, objetivo, destinoEquipo, nuevoLiderId = null, sala = {} }) {
+        if (!actor || !objetivo) return { ok: false, error: 'Jugador inválido.' };
+        const eqActor = normalizarEquipo(actor.equipo);
+        const eqObj = normalizarEquipo(objetivo.equipo);
+        const eqDest = normalizarEquipo(destinoEquipo);
+        const lideres = (sala && sala.lideres) || {};
+        const bloqueoFormacion = (sala && sala.bloqueoFormacionEquipo) || {};
+        const equiposBloqueados = !!(sala && sala.config && sala.config.equiposBloqueados);
+        const jugadores = (sala && Array.isArray(sala.jugadores)) ? sala.jugadores : [];
+
+        if (objetivo.id === actor.id) {
+            if (eqDest === null) {
+                return validarSalidaLider({ objetivo, destinoEquipo: null, nuevoLiderId, jugadores, lideres });
+            }
+            if (eqDest === eqObj) {
+                if (!actor.admin) {
+                    if (actor.bloqueadoTactica) {
+                        return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
+                    }
+                    if (bloqueoFormacion[eqObj] && lideres[eqObj] !== actor.id) {
+                        return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+                    }
+                }
+                return { ok: true };
+            }
+            if (!actor.admin && equiposBloqueados) {
+                return { ok: false, error: 'Solo el admin puede cambiar de equipo.' };
+            }
+            return validarSalidaLider({ objetivo, destinoEquipo: eqDest, nuevoLiderId, jugadores, lideres });
+        }
+
+        if (actor.admin) {
+            return { ok: true };
+        }
+
+        if (!eqActor) {
+            return { ok: false, error: 'No podés mover posiciones estando en el banco.' };
+        }
+        if (eqObj && eqObj !== eqActor) {
+            return { ok: false, error: 'No podés mover jugadores del equipo rival.' };
+        }
+        if (eqDest && eqDest !== eqActor) {
+            return { ok: false, error: 'No podés mover jugadores al equipo rival.' };
+        }
+
+        const esLider = lideres[eqActor] === actor.id;
+        if (eqObj === eqActor && eqDest === eqActor) {
+            if (actor.bloqueadoTactica) {
+                return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
+            }
+            if (bloqueoFormacion[eqActor] && !esLider) {
+                return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+            }
+            return { ok: true };
+        }
+
+        // Poner compañero en el banco o sumar jugador del banco al propio equipo
+        if ((eqObj === eqActor && eqDest === null) || (eqObj === null && eqDest === eqActor)) {
+            if (!esLider) {
+                return { ok: false, error: 'Solo el líder del equipo o el admin puede poner o sacar jugadores del banco.' };
+            }
+            return { ok: true };
+        }
+
+        return { ok: false, error: 'Solo podés mover jugadores de tu propio equipo en la formación.' };
+    }
+
+    function puedeEditarFormacionEquipo({ actor, equipo, sala = {} }) {
+        const eqTarget = normalizarEquipo(equipo);
+        if (!actor || !eqTarget) return { ok: false, error: 'Equipo inválido.' };
+        const eqActor = normalizarEquipo(actor.equipo);
+        const lideres = (sala && sala.lideres) || {};
+        const bloqueoFormacion = (sala && sala.bloqueoFormacionEquipo) || {};
+
+        if (actor.admin) return { ok: true };
+        if (!eqActor) {
+            return { ok: false, error: 'No podés cambiar la formación estando en el banco.' };
+        }
+        if (eqActor !== eqTarget) {
+            return { ok: false, error: 'No podés cambiar la formación del equipo rival.' };
+        }
+        if (actor.bloqueadoTactica) {
+            return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
+        }
+        if (bloqueoFormacion[eqTarget] && lideres[eqTarget] !== actor.id) {
+            return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+        }
+        return { ok: true };
+    }
+
+    function puedeIntercambiarEnTactica({ actor, jugadorA, jugadorB, nuevoLiderId = null, sala = {} }) {
+        if (!actor || !jugadorA || !jugadorB || jugadorA.id === jugadorB.id) {
+            return { ok: false, error: 'Jugadores inválidos para intercambiar.' };
+        }
+        const eqActor = normalizarEquipo(actor.equipo);
+        const eqA = normalizarEquipo(jugadorA.equipo);
+        const eqB = normalizarEquipo(jugadorB.equipo);
+        const lideres = (sala && sala.lideres) || {};
+        const bloqueoFormacion = (sala && sala.bloqueoFormacionEquipo) || {};
+        const jugadores = (sala && Array.isArray(sala.jugadores)) ? sala.jugadores : [];
+
+        if (!actor.admin) {
+            if (!eqActor) {
+                return { ok: false, error: 'No podés mover posiciones estando en el banco.' };
+            }
+            if ((eqA && eqA !== eqActor) || (eqB && eqB !== eqActor)) {
+                return { ok: false, error: 'Solo podés intercambiar jugadores dentro de tu propio equipo.' };
+            }
+            const esLider = lideres[eqActor] === actor.id;
+            const involucraBanco = eqA === null || eqB === null;
+            if (involucraBanco) {
+                if (!esLider) {
+                    return { ok: false, error: 'Solo el líder del equipo o el admin puede poner o sacar jugadores del banco.' };
+                }
+            } else {
+                if (actor.bloqueadoTactica) {
+                    return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
+                }
+                if (bloqueoFormacion[eqActor] && !esLider) {
+                    return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+                }
+            }
+            if (eqA && eqA !== eqB && lideres[eqA] === jugadorA.id) {
+                const val = validarSalidaLider({ objetivo: jugadorA, destinoEquipo: eqB, nuevoLiderId, jugadores, lideres });
+                if (!val.ok) return val;
+            }
+            if (eqB && eqB !== eqA && lideres[eqB] === jugadorB.id) {
+                const val = validarSalidaLider({ objetivo: jugadorB, destinoEquipo: eqA, nuevoLiderId, jugadores, lideres });
+                if (!val.ok) return val;
+            }
+        } else {
+            // Admin puede intercambiar a cualquier jugador entre cualquier equipo/banco; solo exige nuevo lider si el propio admin es lider y sale voluntariamente
+            if (jugadorA.id === actor.id && eqA && eqA !== eqB && lideres[eqA] === jugadorA.id) {
+                const val = validarSalidaLider({ objetivo: jugadorA, destinoEquipo: eqB, nuevoLiderId, jugadores, lideres });
+                if (!val.ok) return val;
+            }
+            if (jugadorB.id === actor.id && eqB && eqB !== eqA && lideres[eqB] === jugadorB.id) {
+                const val = validarSalidaLider({ objetivo: jugadorB, destinoEquipo: eqA, nuevoLiderId, jugadores, lideres });
+                if (!val.ok) return val;
+            }
+        }
+        return { ok: true };
+    }
+
+    function puedeDesignarLiderEquipo({ actor, objetivo, equipoDestino = null, sala = {} }) {
+        if (!actor || !objetivo) return { ok: false, error: 'Jugador inválido.' };
+        const eqObj = normalizarEquipo(objetivo.equipo);
+        const eqDest = normalizarEquipo(equipoDestino);
+        if (actor.admin) {
+            const eq = eqDest || eqObj;
+            if (!eq) return { ok: false, error: 'Elegí el equipo para el nuevo líder.' };
+            return { ok: true, equipo: eq };
+        }
+        if (!eqObj || (eqDest && eqDest !== eqObj)) {
+            return { ok: false, error: 'El líder debe estar en cancha.' };
+        }
+        const lideres = (sala && sala.lideres) || {};
+        const esLider = lideres[eqObj] === actor.id;
+        if (!esLider) {
+            return { ok: false, error: 'Solo el líder actual o el admin puede asignar otro líder.' };
+        }
+        return { ok: true, equipo: eqObj };
+    }
+
+    function limpiarSolicitudesEquipo({ jugadores = [], solicitudesEquipo = {} } = {}) {
+        const lista = Array.isArray(jugadores) ? jugadores : [];
+        const enBancoIds = new Set(
+            lista
+                .filter(j => j && j.equipo !== 'red' && j.equipo !== 'blue')
+                .map(j => j.id)
+        );
+        const limpiarLista = arr => {
+            const seen = new Set();
+            const out = [];
+            (Array.isArray(arr) ? arr : []).forEach(id => {
+                const sid = String(id || '');
+                if (!sid || !enBancoIds.has(sid) || seen.has(sid)) return;
+                seen.add(sid);
+                out.push(sid);
+            });
+            return out;
+        };
+        return {
+            red: limpiarLista(solicitudesEquipo && solicitudesEquipo.red),
+            blue: limpiarLista(solicitudesEquipo && solicitudesEquipo.blue)
+        };
+    }
+
+    function puedeSolicitarEquipo({ actor, equipo }) {
+        const eqTarget = normalizarEquipo(equipo);
+        if (!actor || !eqTarget) return { ok: false, error: 'Equipo inválido.' };
+        if (actor.equipo === 'red' || actor.equipo === 'blue') {
+            return { ok: false, error: 'Tenés que estar en el banco para solicitar unirte a un equipo.' };
+        }
+        return { ok: true, equipo: eqTarget };
+    }
+
+    function puedeResponderSolicitud({ actor, objetivo, equipo, sala = {} }) {
+        const eqTarget = normalizarEquipo(equipo);
+        if (!actor || !objetivo || !eqTarget) return { ok: false, error: 'Solicitud inválida.' };
+        const lideres = (sala && sala.lideres) || {};
+        const esLider = lideres[eqTarget] === actor.id;
+        if (!esLider && !actor.admin) {
+            return { ok: false, error: 'Solo el líder del equipo o el admin puede responder solicitudes.' };
+        }
+        if (objetivo.equipo === 'red' || objetivo.equipo === 'blue') {
+            return { ok: false, error: 'El jugador ya está en un equipo en cancha.' };
+        }
+        return { ok: true, equipo: eqTarget };
+    }
+
     const FormacionOnline = {
         SLOTS_FORMACION,
         clampFormacionEquipo,
@@ -331,7 +628,16 @@
         obtenerFormacionesParaCantidad,
         aplicarFormacionEquipo,
         intercambiarJugadoresTactica,
-        construirResumenStatsJugador
+        construirResumenStatsJugador,
+        asegurarLideresEquipos,
+        validarSalidaLider,
+        puedeMoverEnTactica,
+        puedeEditarFormacionEquipo,
+        puedeIntercambiarEnTactica,
+        puedeDesignarLiderEquipo,
+        limpiarSolicitudesEquipo,
+        puedeSolicitarEquipo,
+        puedeResponderSolicitud
     };
 
     global.FormacionOnline = FormacionOnline;

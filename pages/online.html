@@ -136,11 +136,6 @@
                             <img id="hudEscudoAzul" class="broadcast-crest" alt="Escudo visitante">
                         </div>
                     </div>
-                    <div class="broadcast-scorers" id="hudGolesResumen" hidden>
-                        <span id="hudGolesListaRojo" class="broadcast-scorers__side broadcast-scorers__side--red"></span>
-                        <span class="broadcast-scorers__ball" aria-hidden="true">⚽</span>
-                        <span id="hudGolesListaAzul" class="broadcast-scorers__side broadcast-scorers__side--blue"></span>
-                    </div>
                 </div>
                 <div class="broadcast-actions">
                     <div class="hud-match-group" id="hudMatchGroup">
@@ -349,24 +344,58 @@
                                         </div>
 
                                         <div class="tactica-formacion-picker tactica-formacion-picker--red">
-                                            <button id="btnFormacionRojo" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionRojo" data-testid="btn-formacion-red">
-                                                <span>Formación</span>
-                                                <span aria-hidden="true">▾</span>
-                                            </button>
+                                            <div class="tactica-formacion-controls">
+                                                <button id="btnFormacionRojo" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionRojo" data-testid="btn-formacion-red">
+                                                    <span>Formación</span>
+                                                    <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <polyline points="6 9 12 15 18 9"/>
+                                                    </svg>
+                                                </button>
+                                                <button id="btnBloquearFormacionRojo" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-red" aria-pressed="false" hidden>
+                                                    <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                        <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                    </svg>
+                                                    <span>Libre</span>
+                                                </button>
+                                            </div>
                                             <div id="menuFormacionRojo" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo local" data-testid="menu-formacion-red" hidden></div>
                                         </div>
 
                                         <div class="tactica-formacion-picker tactica-formacion-picker--blue">
-                                            <button id="btnFormacionAzul" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionAzul" data-testid="btn-formacion-blue">
-                                                <span>Formación</span>
-                                                <span aria-hidden="true">▾</span>
-                                            </button>
+                                            <div class="tactica-formacion-controls">
+                                                <button id="btnBloquearFormacionAzul" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-blue" aria-pressed="false" hidden>
+                                                    <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                        <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                    </svg>
+                                                    <span>Libre</span>
+                                                </button>
+                                                <button id="btnFormacionAzul" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionAzul" data-testid="btn-formacion-blue">
+                                                    <span>Formación</span>
+                                                    <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <polyline points="6 9 12 15 18 9"/>
+                                                    </svg>
+                                                </button>
+                                            </div>
                                             <div id="menuFormacionAzul" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo visitante" data-testid="menu-formacion-blue" hidden></div>
+                                        </div>
+
+                                        <div id="tacticaLiderBanner" class="tactica-lider-banner" role="alertdialog" aria-live="assertive" data-testid="tactica-lider-banner" hidden>
+                                            <span class="tactica-lider-banner__icono" aria-hidden="true">
+                                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                                                    <path d="M3.5 17.5 L5.2 7.5 L9.6 11.4 L12 5.4 L14.4 11.4 L18.8 7.5 L20.5 17.5 Z" fill="#fbbf24" stroke="#09061b" stroke-width="1.8" stroke-linejoin="round"/>
+                                                    <rect x="4.5" y="17.5" width="15" height="2.8" rx="1" fill="#fde047" stroke="#09061b" stroke-width="1.5"/>
+                                                </svg>
+                                            </span>
+                                            <span id="tacticaLiderBannerTexto" class="tactica-lider-banner__texto">Hacé clic en un compañero de tu equipo para asignarle el puesto de líder antes de salir.</span>
+                                            <button id="btnCancelarNuevoLider" class="tactica-lider-banner__cancelar" type="button" data-testid="btn-cancelar-nuevo-lider">Cancelar</button>
                                         </div>
 
                                         <div id="tacticaPreviewDots" class="tactica-preview-dots" aria-hidden="true"></div>
                                         <div id="tacticaTokens" class="tactica-tokens"></div>
                                     </div>
+                                    <div id="tacticaAccionMenu" class="tactica-accion-menu" role="menu" aria-label="Acciones de jugador" data-testid="tactica-accion-menu" hidden></div>
                                 </div>
 
                                 <div id="lobbyReplaySlot" class="lobby-replay-slot" data-testid="lobby-replay-slot" aria-hidden="true">
@@ -379,8 +408,8 @@
                                                         <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
                                                         <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
                                                     </div>
+                                                    <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>← Formaciones</button>
                                                     <div class="spec-replay__top-actions">
-                                                        <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>← Formaciones</button>
                                                         <button id="specReplayAmpliar" class="spec-replay__iconbtn spec-replay__stage-expand" type="button" data-testid="spec-replay-expand" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
                                                     </div>
                                                 </div>
@@ -399,6 +428,10 @@
                                 <div class="tactica-banco__head">
                                     <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
                                     <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
+                                    <div id="tacticaSolicitarEquipos" class="tactica-banco__solicitar" data-testid="tactica-solicitar-equipos" hidden>
+                                        <button id="btnSolicitarRojo" class="tactica-solicitar-btn tactica-solicitar-btn--red" type="button" data-solicitar-equipo="red" data-testid="btn-solicitar-red">Solicitar</button>
+                                        <button id="btnSolicitarAzul" class="tactica-solicitar-btn tactica-solicitar-btn--blue" type="button" data-solicitar-equipo="blue" data-testid="btn-solicitar-blue">Solicitar</button>
+                                    </div>
                                 </div>
                                 <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
                             </section>
@@ -433,13 +466,10 @@
                                             <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
                                         </button>
                                     </div>
-                                    <div id="lobbyGolesLista" class="lobby-matchup-goles" data-testid="lobby-goles" hidden></div>
+                                    <div id="lobbyGolesLista" class="lobby-matchup-goles lobby-matchup-goles--vacio" data-testid="lobby-goles">
+                                        <span class="lobby-matchup-goles__vacio">Sin goles en el historial</span>
+                                    </div>
                                 </div>
-                                <button id="btnLobbyEstadio" class="lobby-estadio-btn" type="button" data-testid="btn-lobby-estadio" title="Abrir selector de estadios y tamaños">
-                                    <span class="lobby-estadio-btn__label">Estadio</span>
-                                    <span id="lobbyEstadioNombre" class="lobby-estadio-btn__val">—</span>
-                                    <span class="lobby-estadio-btn__arrow" aria-hidden="true">›</span>
-                                </button>
                             </div>
 
                             <article id="cardPuntuacionAzul" class="lobby-score-card lobby-score-card--blue" aria-label="Puntuación River Plate">
@@ -573,6 +603,28 @@
 
                 <div id="cartelGol" class="online-cartel" hidden></div>
 
+                <div id="chatRecomendacion" class="chat-recomendacion" data-testid="chat-recomendacion" role="status" aria-live="polite" hidden>
+                    <div class="chat-recomendacion__top">
+                        <span class="chat-recomendacion__badge">Estadio recomendado</span>
+                        <div class="chat-recomendacion__top-actions">
+                            <div id="chatRecNav" class="chat-recomendacion__nav" hidden>
+                                <button id="chatRecPrev" class="chat-recomendacion__navbtn" type="button" aria-label="Recomendación anterior" title="Anterior" data-testid="chat-rec-prev">◀</button>
+                                <span id="chatRecCount" class="chat-recomendacion__count">1/1</span>
+                                <button id="chatRecNext" class="chat-recomendacion__navbtn" type="button" aria-label="Siguiente recomendación" title="Siguiente" data-testid="chat-rec-next">▶</button>
+                            </div>
+                            <button id="chatRecCerrar" class="chat-recomendacion__close" type="button" aria-label="Cerrar notificación" title="Cerrar">✕</button>
+                        </div>
+                    </div>
+                    <img id="chatRecImg" class="chat-recomendacion__img" alt="">
+                    <div class="chat-recomendacion__footer">
+                        <div class="chat-recomendacion__meta">
+                            <strong id="chatRecMapa" class="chat-recomendacion__mapa">—</strong>
+                            <span id="chatRecAutor" class="chat-recomendacion__autor"></span>
+                        </div>
+                        <button id="chatRecUsar" class="ssf-button online-mini chat-recomendacion__btn" type="button" data-testid="chat-rec-usar" hidden>Usar estadio</button>
+                    </div>
+                </div>
+
                 <div id="chatPreviewFeed" class="chat-preview-feed" aria-live="polite" hidden></div>
 
                 <aside id="chatPanel" class="online-chat panel-card ssf-card" data-testid="chat-panel" aria-label="Chat de la sala" hidden>
@@ -583,27 +635,6 @@
                                 <polyline points="6 9 12 15 18 9"/>
                             </svg>
                         </button>
-                    </div>
-                    <div id="chatRecomendacion" class="chat-recomendacion" data-testid="chat-recomendacion" role="status" aria-live="polite" hidden>
-                        <div class="chat-recomendacion__top">
-                            <span class="chat-recomendacion__badge">Estadio recomendado</span>
-                            <div class="chat-recomendacion__top-actions">
-                                <div id="chatRecNav" class="chat-recomendacion__nav" hidden>
-                                    <button id="chatRecPrev" class="chat-recomendacion__navbtn" type="button" aria-label="Recomendación anterior" title="Anterior" data-testid="chat-rec-prev">◀</button>
-                                    <span id="chatRecCount" class="chat-recomendacion__count">1/1</span>
-                                    <button id="chatRecNext" class="chat-recomendacion__navbtn" type="button" aria-label="Siguiente recomendación" title="Siguiente" data-testid="chat-rec-next">▶</button>
-                                </div>
-                                <button id="chatRecCerrar" class="chat-recomendacion__close" type="button" aria-label="Cerrar notificación" title="Cerrar">✕</button>
-                            </div>
-                        </div>
-                        <img id="chatRecImg" class="chat-recomendacion__img" alt="">
-                        <div class="chat-recomendacion__footer">
-                            <div class="chat-recomendacion__meta">
-                                <strong id="chatRecMapa" class="chat-recomendacion__mapa">—</strong>
-                                <span id="chatRecAutor" class="chat-recomendacion__autor"></span>
-                            </div>
-                            <button id="chatRecUsar" class="ssf-button online-mini chat-recomendacion__btn" type="button" data-testid="chat-rec-usar" hidden>Usar estadio</button>
-                        </div>
                     </div>
                     <div id="chatMensajes" class="online-chat__mensajes" aria-live="polite"></div>
                     <form id="formChat" class="online-chat__form">

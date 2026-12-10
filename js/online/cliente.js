@@ -125,7 +125,8 @@
             cargandoIndices: new Set(),
             idleClave: ''
         },
-        lobbyVistaPostPartido: 'formacion'
+        lobbyVistaPostPartido: 'formacion',
+        pendienteNuevoLider: null
     };
     estado.zoomNivel = leerNumeroGuardado(CLAVE_ZOOM, 0, 0, 7);
     estado.extrapolacion = leerNumeroGuardado(CLAVE_EXTRAPOLACION, 0, 0, MAX_EXTRAPOLACION);
@@ -429,6 +430,229 @@
         };
     }
 
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+        return el;
+    }
+
+    function crearSvgIcono(tipo, opciones = {}) {
+        const {
+            className = 'ui-svg',
+            size = 16,
+            emblema = false
+        } = opciones;
+        const svg = svgEl('svg', {
+            viewBox: '0 0 24 24',
+            width: size,
+            height: size,
+            class: className,
+            fill: 'none',
+            'aria-hidden': 'true'
+        });
+
+        if (tipo === 'corona') {
+            if (emblema) {
+                svg.append(
+                    svgEl('path', {
+                        d: 'M3.5 16.8 L5.2 7.2 L9.5 11.2 L12 5 L14.5 11.2 L18.8 7.2 L20.5 16.8 Z',
+                        fill: '#09061b',
+                        stroke: '#09061b',
+                        'stroke-width': 1.4,
+                        'stroke-linejoin': 'round'
+                    }),
+                    svgEl('rect', {
+                        x: 4.4, y: 17.6, width: 15.2, height: 2.6, rx: 1,
+                        fill: '#09061b'
+                    }),
+                    svgEl('circle', { cx: 12, cy: 13.4, r: 1.25, fill: '#fde047' })
+                );
+            } else {
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-width', '2');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.append(
+                    svgEl('path', { d: 'M3.5 17 L5.2 7.8 L9.5 11.5 L12 5.4 L14.5 11.5 L18.8 7.8 L20.5 17 Z' }),
+                    svgEl('line', { x1: 4.5, y1: 20, x2: 19.5, y2: 20 })
+                );
+            }
+            return svg;
+        }
+
+        if (tipo === 'mvp') {
+            svg.append(
+                svgEl('path', {
+                    d: 'M7 4.5 H17 V10 C17 13.2 14.8 15.6 12 15.6 C9.2 15.6 7 13.2 7 10 Z',
+                    fill: '#09061b',
+                    stroke: '#09061b',
+                    'stroke-width': 1.4,
+                    'stroke-linejoin': 'round'
+                }),
+                svgEl('path', {
+                    d: 'M7 6.2 H4.4 C3.8 6.2 3.5 6.8 3.6 7.5 C4 9.8 5.2 11.2 7.1 11.4',
+                    stroke: '#09061b',
+                    'stroke-width': 1.8,
+                    'stroke-linecap': 'round'
+                }),
+                svgEl('path', {
+                    d: 'M17 6.2 H19.6 C20.2 6.2 20.5 6.8 20.4 7.5 C20 9.8 18.8 11.2 16.9 11.4',
+                    stroke: '#09061b',
+                    'stroke-width': 1.8,
+                    'stroke-linecap': 'round'
+                }),
+                svgEl('path', {
+                    d: 'M12 15.6 V19.2 M8.2 19.6 H15.8',
+                    stroke: '#09061b',
+                    'stroke-width': 2.1,
+                    'stroke-linecap': 'round'
+                }),
+                svgEl('polygon', {
+                    points: '12,7 12.9,8.9 15,9.2 13.5,10.6 13.9,12.6 12,11.6 10.1,12.6 10.5,10.6 9,9.2 11.1,8.9',
+                    fill: '#fde047'
+                })
+            );
+            return svg;
+        }
+
+        if (tipo === 'candado-cerrado') {
+            if (emblema) {
+                svg.append(
+                    svgEl('path', {
+                        d: 'M7.5 11 V7.8 A4.5 4.5 0 0 1 16.5 7.8 V11',
+                        stroke: '#fef2f2',
+                        'stroke-width': 2.3,
+                        'stroke-linecap': 'round'
+                    }),
+                    svgEl('rect', {
+                        x: 4.5, y: 10.6, width: 15, height: 10.4, rx: 2.6,
+                        fill: '#fef2f2',
+                        stroke: '#450a0a',
+                        'stroke-width': 1.3
+                    }),
+                    svgEl('circle', { cx: 12, cy: 15.1, r: 1.45, fill: '#7f1d1d' }),
+                    svgEl('line', {
+                        x1: 12, y1: 16.2, x2: 12, y2: 18.2,
+                        stroke: '#7f1d1d',
+                        'stroke-width': 1.8,
+                        'stroke-linecap': 'round'
+                    })
+                );
+            } else {
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-width', '2.1');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.append(
+                    svgEl('rect', { x: 4.5, y: 11, width: 15, height: 10, rx: 2.5 }),
+                    svgEl('path', { d: 'M8 11 V7.5 A4 4 0 0 1 16 7.5 V11' }),
+                    svgEl('circle', { cx: 12, cy: 15.8, r: 1.1, fill: 'currentColor', stroke: 'none' })
+                );
+            }
+            return svg;
+        }
+
+        if (tipo === 'candado-abierto') {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.1');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            svg.append(
+                svgEl('rect', { x: 4.5, y: 11, width: 15, height: 10, rx: 2.5 }),
+                svgEl('path', { d: 'M8 11 V7.5 A4 4 0 0 1 15.6 5.8' }),
+                svgEl('circle', { cx: 12, cy: 15.8, r: 1.1, fill: 'currentColor', stroke: 'none' })
+            );
+            return svg;
+        }
+
+        if (tipo === 'admin') {
+            if (emblema) {
+                svg.append(
+                    svgEl('path', {
+                        d: 'M12 2.4 L19.6 5.6 V11.8 C19.6 16.6 16.3 20.1 12 21.8 C7.7 20.1 4.4 16.6 4.4 11.8 V5.6 Z',
+                        fill: '#f472b6',
+                        stroke: '#09061b',
+                        'stroke-width': 1.7,
+                        'stroke-linejoin': 'round'
+                    }),
+                    svgEl('polygon', {
+                        points: '12,6.4 13.4,9.6 16.8,9.9 14.2,12.1 15,15.5 12,13.7 9,15.5 9.8,12.1 7.2,9.9 10.6,9.6',
+                        fill: '#fdf2f8'
+                    })
+                );
+            } else {
+                svg.setAttribute('stroke', 'currentColor');
+                svg.setAttribute('stroke-width', '2');
+                svg.setAttribute('stroke-linecap', 'round');
+                svg.setAttribute('stroke-linejoin', 'round');
+                svg.append(
+                    svgEl('path', { d: 'M12 2.8 L19.2 5.8 V11.6 C19.2 16.1 16.1 19.6 12 21.2 C7.9 19.6 4.8 16.1 4.8 11.6 V5.8 Z' }),
+                    svgEl('polygon', {
+                        points: '12,7.3 13.1,9.8 15.8,10.1 13.7,11.9 14.3,14.6 12,13.1 9.7,14.6 10.3,11.9 8.2,10.1 10.9,9.8',
+                        fill: 'currentColor',
+                        stroke: 'none'
+                    })
+                );
+            }
+            return svg;
+        }
+
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.1');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+
+        if (tipo === 'transferir') {
+            svg.append(
+                svgEl('path', { d: 'M4 8 H18.5 M14.5 4.2 L18.8 8 L14.5 11.8' }),
+                svgEl('path', { d: 'M20 16 H5.5 M9.5 12.2 L5.2 16 L9.5 19.8' })
+            );
+        } else if (tipo === 'banca') {
+            svg.append(
+                svgEl('rect', { x: 4, y: 7, width: 16, height: 5.2, rx: 1.4 }),
+                svgEl('path', { d: 'M3.2 14.5 H20.8 M6.5 14.5 V19.5 M17.5 14.5 V19.5' })
+            );
+        } else if (tipo === 'solicitar') {
+            svg.append(
+                svgEl('path', { d: 'M15 4.5 H18.5 A2 2 0 0 1 20.5 6.5 V17.5 A2 2 0 0 1 18.5 19.5 H15' }),
+                svgEl('path', { d: 'M10.5 16.2 L14.8 12 L10.5 7.8 M14.8 12 H3.5' })
+            );
+        } else if (tipo === 'check') {
+            svg.append(svgEl('polyline', { points: '5 12.5 9.5 17 19 7' }));
+        } else if (tipo === 'equis') {
+            svg.append(svgEl('path', { d: 'M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5' }));
+        } else if (tipo === 'sumar') {
+            svg.append(
+                svgEl('circle', { cx: 12, cy: 12, r: 8.8 }),
+                svgEl('path', { d: 'M12 8.2 V15.8 M8.2 12 H15.8' })
+            );
+        } else if (tipo === 'expulsar') {
+            svg.append(
+                svgEl('path', { d: 'M9.5 4.5 H6 A2 2 0 0 0 4 6.5 V17.5 A2 2 0 0 0 6 19.5 H9.5' }),
+                svgEl('path', { d: 'M15 16 L19.5 12 L15 8 M19.5 12 H9.5' })
+            );
+        } else if (tipo === 'chat') {
+            svg.append(
+                svgEl('path', { d: 'M4.5 6.5 H19.5 A1.8 1.8 0 0 1 21.3 8.3 V15.5 A1.8 1.8 0 0 1 19.5 17.3 H9.5 L5.2 20.4 V17.3 H4.5 A1.8 1.8 0 0 1 2.7 15.5 V8.3 A1.8 1.8 0 0 1 4.5 6.5 Z' }),
+                svgEl('circle', { cx: 8.5, cy: 11.9, r: 1, fill: 'currentColor', stroke: 'none' }),
+                svgEl('circle', { cx: 12, cy: 11.9, r: 1, fill: 'currentColor', stroke: 'none' }),
+                svgEl('circle', { cx: 15.5, cy: 11.9, r: 1, fill: 'currentColor', stroke: 'none' })
+            );
+        }
+        return svg;
+    }
+
+    function crearBadgeMvp(clase) {
+        const badge = crearElemento('span', clase);
+        badge.append(
+            crearSvgIcono('mvp', { className: 'ui-svg', size: 11, emblema: true }),
+            crearElemento('span', '', 'MVP')
+        );
+        return badge;
+    }
+
     function renderizarIconoOjo(oculto) {
         const svg = svgEl('svg', {
             viewBox: '0 0 24 24',
@@ -574,8 +798,21 @@
         }
         salas.forEach(sala => {
             const fila = crearElemento('tr', 'online-fila-sala');
+            const tdNombre = crearElemento('td');
+            if (sala.conClave) {
+                const wrapNombre = crearElemento('span', 'online-sala-nombre');
+                wrapNombre.style.display = 'inline-flex';
+                wrapNombre.style.alignItems = 'center';
+                wrapNombre.style.gap = '6px';
+                const lockIco = crearSvgIcono('candado-cerrado', { className: 'ui-svg', size: 13 });
+                lockIco.style.color = '#fbbf24';
+                wrapNombre.append(lockIco, document.createTextNode(sala.nombre));
+                tdNombre.appendChild(wrapNombre);
+            } else {
+                tdNombre.textContent = sala.nombre;
+            }
             fila.append(
-                crearElemento('td', '', `${sala.conClave ? '🔒 ' : ''}${sala.nombre}`),
+                tdNombre,
                 crearElemento('td', '', sala.sinLimite ? `${sala.jugadores}/∞` : `${sala.jugadores}/${sala.maxJugadores}`),
                 crearElemento('td', '', sala.mapa),
                 crearElemento('td', sala.enJuego ? 'online-estado--juego' : '', sala.enJuego ? 'Jugando' : 'Esperando')
@@ -793,7 +1030,9 @@
             document.body.insertBefore(conexionEl, document.body.firstChild);
         }
         cerrarMenuFormacion();
+        cerrarMenuAccionTactica();
         ocultarStatsJugador();
+        estado.pendienteNuevoLider = null;
         estado.lobbyVistaPostPartido = 'formacion';
         if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
         if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
@@ -947,16 +1186,73 @@
         canvas.style.aspectRatio = `${mapa.width} / ${mapa.height}`;
     }
 
-    function moverJugador(jugadorId, equipo, formacion = null) {
+    function requiereDesignarNuevoLiderAlSalir(sala, yo, destinoEquipo) {
+        if (!sala || !yo) return null;
+        const eqOrigen = yo.equipo === 'red' || yo.equipo === 'blue' ? yo.equipo : null;
+        const eqDest = destinoEquipo === 'red' || destinoEquipo === 'blue' ? destinoEquipo : null;
+        if (!eqOrigen || eqOrigen === eqDest) return null;
+        if (!sala.lideres || sala.lideres[eqOrigen] !== yo.id) return null;
+        const companeros = (sala.jugadores || []).filter(j => j.equipo === eqOrigen && j.id !== yo.id);
+        return companeros.length > 0 ? eqOrigen : null;
+    }
+
+    async function moverJugador(jugadorId, equipo, formacion = null, nuevoLiderId = null) {
         const payload = { jugadorId, equipo: equipo || null };
         if (formacion && (equipo === 'red' || equipo === 'blue')) {
             payload.formacion = formacion;
         }
-        accion('sala:mover', payload);
+        if (nuevoLiderId) {
+            payload.nuevoLiderId = nuevoLiderId;
+        }
+        const res = await accion('sala:mover', payload);
+        if (res && res.requiereNuevoLider && jugadorId === estado.tuId && res.equipoOrigen) {
+            estado.pendienteNuevoLider = {
+                equipoOrigen: res.equipoOrigen,
+                destinoEquipo: equipo || null,
+                formacion: formacion || null,
+                swapTargetId: null
+            };
+            if (estado.sala) dibujarTactica(estado.sala);
+        }
+        return res;
+    }
+
+    async function iniciarCambioEquipoPropio(destinoEquipo, { formacion = null, swapTargetId = null } = {}) {
+        if (!estado.sala || !estado.tuId) return;
+        const yo = estado.sala.jugadores.find(j => j.id === estado.tuId);
+        const eqOrigen = requiereDesignarNuevoLiderAlSalir(estado.sala, yo, destinoEquipo);
+        if (eqOrigen) {
+            cerrarMenuFormacion();
+            cerrarMenuAccionTactica();
+            estado.pendienteNuevoLider = {
+                equipoOrigen: eqOrigen,
+                destinoEquipo: destinoEquipo || null,
+                formacion: formacion || null,
+                swapTargetId: swapTargetId || null
+            };
+            dibujarTactica(estado.sala);
+            return;
+        }
+        if (swapTargetId) {
+            const res = await accion('sala:intercambiarTactica', { jugadorAId: estado.tuId, jugadorBId: swapTargetId });
+            if (res && res.requiereNuevoLider && res.equipoOrigen) {
+                estado.pendienteNuevoLider = {
+                    equipoOrigen: res.equipoOrigen,
+                    destinoEquipo: destinoEquipo || null,
+                    formacion: null,
+                    swapTargetId
+                };
+                if (estado.sala) dibujarTactica(estado.sala);
+            }
+            return;
+        }
+        await moverJugador(estado.tuId, destinoEquipo, formacion);
     }
 
     let tacticaDragState = null;
     let formacionMenuAbierto = null;
+    let tacticaAccionJugadorId = null;
+    let ignorarClickTacticaHasta = 0;
 
     function crearSvgNs(tag, attrs = {}) {
         const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -1087,7 +1383,7 @@
         const nombreRow = crearElemento('div', 'jst-nombre-row');
         nombreRow.appendChild(crearElemento('span', 'jst-nombre', jugador.nombre || 'Jugador'));
         if (resumen.esMvp) {
-            nombreRow.appendChild(crearElemento('span', 'jst-mvp', '★ MVP'));
+            nombreRow.appendChild(crearBadgeMvp('jst-mvp'));
         }
         identidad.append(nombreRow, crearElemento('span', 'jst-sub', subEquipo));
 
@@ -1230,7 +1526,280 @@
         tacticaDragState = null;
     }
 
-    function crearTokenTactica(jugador, { equipo, club, numero, puedeArrastrar, sala, esBanco = false, esMvp = false }) {
+    function cerrarMenuAccionTactica() {
+        tacticaAccionJugadorId = null;
+        const menu = $('tacticaAccionMenu');
+        if (menu) {
+            menu.hidden = true;
+            menu.textContent = '';
+        }
+    }
+
+    function obtenerAccionesTacticaParaJugador(jugador, { sala, yo }) {
+        if (!sala || !yo || !jugador) return [];
+        const admin = soyAdmin();
+        const lideres = sala.lideres || {};
+        const solicitudes = sala.solicitudesEquipo || { red: [], blue: [] };
+        const eq = jugador.equipo === 'red' || jugador.equipo === 'blue' ? jugador.equipo : null;
+        const soyLiderDe = equipo => !!(equipo && lideres[equipo] === yo.id);
+        const acciones = [];
+        const { clubRed, clubBlue } = obtenerClubesSala(sala);
+        const nombreRojo = (clubRed && clubRed.nombreCorto) || 'Rojo';
+        const nombreAzul = (clubBlue && clubBlue.nombreCorto) || 'Azul';
+
+        if (eq) {
+            const puedoGestionarEquipo = soyLiderDe(eq) || admin;
+            const esLiderObjetivo = lideres[eq] === jugador.id;
+            const otroEq = eq === 'red' ? 'blue' : 'red';
+            const otroNombre = eq === 'red' ? nombreAzul : nombreRojo;
+
+            if ((admin && jugador.id !== yo.id) || (puedoGestionarEquipo && !esLiderObjetivo && !jugador.admin)) {
+                acciones.push({
+                    id: 'bloquear',
+                    icono: jugador.bloqueadoTactica ? 'candado-abierto' : 'candado-cerrado',
+                    etiqueta: jugador.bloqueadoTactica ? 'Desbloquear jugador' : 'Bloquear jugador',
+                    ejecutar: () => accion('sala:bloquearJugadorTactica', { jugadorId: jugador.id })
+                });
+            }
+            if (puedoGestionarEquipo && !esLiderObjetivo) {
+                acciones.push({
+                    id: 'hacer-lider',
+                    icono: 'corona',
+                    etiqueta: 'Hacer líder',
+                    ejecutar: () => accion('sala:designarLider', { jugadorId: jugador.id })
+                });
+            }
+            if (admin) {
+                acciones.push({
+                    id: 'mover-otro',
+                    icono: 'transferir',
+                    etiqueta: `Mover a ${otroNombre}`,
+                    ejecutar: () => {
+                        if (jugador.id === yo.id) {
+                            iniciarCambioEquipoPropio(otroEq);
+                        } else {
+                            moverJugador(jugador.id, otroEq);
+                        }
+                    }
+                });
+            }
+            if (puedoGestionarEquipo) {
+                acciones.push({
+                    id: 'banco',
+                    icono: 'banca',
+                    etiqueta: 'Mandar al banco',
+                    ejecutar: () => {
+                        if (jugador.id === yo.id) {
+                            iniciarCambioEquipoPropio(null);
+                        } else if (esLiderObjetivo && !admin) {
+                            avisoActual('Primero elegí otro líder para ese equipo.');
+                        } else {
+                            moverJugador(jugador.id, null);
+                        }
+                    }
+                });
+            }
+        } else {
+            const solicitoRojo = Array.isArray(solicitudes.red) && solicitudes.red.includes(jugador.id);
+            const solicitoAzul = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(jugador.id);
+
+            if (jugador.id === yo.id) {
+                acciones.push({
+                    id: 'solicitar-red',
+                    icono: solicitoRojo ? 'equis' : 'solicitar',
+                    etiqueta: solicitoRojo ? `Cancelar pedido (${nombreRojo})` : `Solicitar ${nombreRojo}`,
+                    ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'red' })
+                });
+                acciones.push({
+                    id: 'solicitar-blue',
+                    icono: solicitoAzul ? 'equis' : 'solicitar',
+                    etiqueta: solicitoAzul ? `Cancelar pedido (${nombreAzul})` : `Solicitar ${nombreAzul}`,
+                    ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'blue' })
+                });
+            }
+
+            if (soyLiderDe('red') || admin) {
+                if (solicitoRojo) {
+                    acciones.push({
+                        id: 'aceptar-red',
+                        icono: 'check',
+                        etiqueta: `Aceptar en ${nombreRojo}`,
+                        ejecutar: () => accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: 'red', aceptar: true })
+                    });
+                    acciones.push({
+                        id: 'rechazar-red',
+                        icono: 'equis',
+                        etiqueta: `Rechazar (${nombreRojo})`,
+                        ejecutar: () => accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: 'red', aceptar: false })
+                    });
+                } else if (jugador.id !== yo.id || admin) {
+                    acciones.push({
+                        id: 'sumar-red',
+                        icono: 'sumar',
+                        etiqueta: `Sumar a ${nombreRojo}`,
+                        ejecutar: () => moverJugador(jugador.id, 'red')
+                    });
+                }
+            }
+            if (soyLiderDe('blue') || admin) {
+                if (solicitoAzul) {
+                    acciones.push({
+                        id: 'aceptar-blue',
+                        icono: 'check',
+                        etiqueta: `Aceptar en ${nombreAzul}`,
+                        ejecutar: () => accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: 'blue', aceptar: true })
+                    });
+                    acciones.push({
+                        id: 'rechazar-blue',
+                        icono: 'equis',
+                        etiqueta: `Rechazar (${nombreAzul})`,
+                        ejecutar: () => accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: 'blue', aceptar: false })
+                    });
+                } else if (jugador.id !== yo.id || admin) {
+                    acciones.push({
+                        id: 'sumar-blue',
+                        icono: 'sumar',
+                        etiqueta: `Sumar a ${nombreAzul}`,
+                        ejecutar: () => moverJugador(jugador.id, 'blue')
+                    });
+                }
+            }
+            if (admin) {
+                acciones.push({
+                    id: 'lider-red',
+                    icono: 'corona',
+                    etiqueta: `Líder en ${nombreRojo}`,
+                    ejecutar: () => accion('sala:designarLider', { jugadorId: jugador.id, equipo: 'red' })
+                });
+                acciones.push({
+                    id: 'lider-blue',
+                    icono: 'corona',
+                    etiqueta: `Líder en ${nombreAzul}`,
+                    ejecutar: () => accion('sala:designarLider', { jugadorId: jugador.id, equipo: 'blue' })
+                });
+            }
+        }
+
+        if (admin && jugador.id !== yo.id) {
+            acciones.push({
+                id: 'admin',
+                icono: 'admin',
+                etiqueta: jugador.admin ? 'Sacar admin' : 'Dar admin',
+                ejecutar: () => accion('sala:admin', { jugadorId: jugador.id })
+            });
+            acciones.push({
+                id: 'echar',
+                icono: 'expulsar',
+                etiqueta: 'Echar de la sala',
+                peligro: true,
+                ejecutar: () => accion('sala:echar', { jugadorId: jugador.id })
+            });
+        }
+        return acciones;
+    }
+
+    function abrirMenuAccionTactica(jugador, anchorEl, acciones, coords = null) {
+        const menu = $('tacticaAccionMenu');
+        if (!menu || !acciones.length || !anchorEl) return;
+        cerrarMenuFormacion();
+        ocultarStatsJugador();
+        tacticaAccionJugadorId = jugador.id;
+        menu.textContent = '';
+
+        menu.appendChild(crearElemento('div', 'tactica-accion-menu__head', jugador.nombre));
+        acciones.forEach(item => {
+            const btn = crearElemento('button', 'tactica-accion-menu__item');
+            btn.type = 'button';
+            btn.setAttribute('role', 'menuitem');
+            btn.dataset.tacticaAccion = item.id;
+            if (item.peligro) btn.classList.add('tactica-accion-menu__item--danger');
+            btn.append(
+                crearSvgIcono(item.icono, { className: 'tactica-accion-menu__ico', size: 15 }),
+                crearElemento('span', '', item.etiqueta)
+            );
+            btn.addEventListener('click', evento => {
+                evento.stopPropagation();
+                cerrarMenuAccionTactica();
+                item.ejecutar();
+            });
+            menu.appendChild(btn);
+        });
+
+        menu.hidden = false;
+        const rect = anchorEl.getBoundingClientRect();
+        const mw = menu.offsetWidth || 210;
+        const mh = menu.offsetHeight || 160;
+        const margen = 10;
+        const tieneCoords = coords && typeof coords.x === 'number' && typeof coords.y === 'number' && (coords.x > 0 || coords.y > 0);
+        let left = tieneCoords ? coords.x + 8 : rect.right + 8;
+        if (left + mw + margen > window.innerWidth) {
+            left = Math.max(margen, tieneCoords ? coords.x - mw - 8 : rect.left - mw - 8);
+        }
+        let top = tieneCoords ? coords.y + 4 : rect.top - 4;
+        if (top + mh + margen > window.innerHeight) {
+            top = Math.max(margen, window.innerHeight - mh - margen);
+        }
+        left = Math.max(margen, left);
+        top = Math.max(margen, top);
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(top)}px`;
+    }
+
+    function manejarClickTokenTactica(jugador, equipo) {
+        if (!estado.sala || !estado.tuId) return;
+        const sala = estado.sala;
+        const yo = sala.jugadores.find(j => j.id === estado.tuId);
+        if (!yo) return;
+
+        if (estado.pendienteNuevoLider) {
+            const pend = estado.pendienteNuevoLider;
+            if (equipo === pend.equipoOrigen && jugador.id !== yo.id) {
+                estado.pendienteNuevoLider = null;
+                if (pend.swapTargetId) {
+                    accion('sala:intercambiarTactica', {
+                        jugadorAId: yo.id,
+                        jugadorBId: pend.swapTargetId,
+                        nuevoLiderId: jugador.id
+                    });
+                } else {
+                    moverJugador(yo.id, pend.destinoEquipo, pend.formacion, jugador.id);
+                }
+            } else if (jugador.id !== yo.id) {
+                avisoActual('Hacé clic en un compañero de tu equipo en cancha para asignarle el puesto de líder.');
+            }
+            return;
+        }
+
+        if (tacticaAccionJugadorId) {
+            cerrarMenuAccionTactica();
+        }
+    }
+
+    function manejarContextMenuTokenTactica(jugador, anchorEl, coords) {
+        if (!estado.sala || !estado.tuId || estado.pendienteNuevoLider) return;
+        const sala = estado.sala;
+        const yo = sala.jugadores.find(j => j.id === estado.tuId);
+        if (!yo) return;
+        const acciones = obtenerAccionesTacticaParaJugador(jugador, { sala, yo });
+        if (acciones.length) {
+            abrirMenuAccionTactica(jugador, anchorEl, acciones, coords);
+        }
+    }
+
+    function crearTokenTactica(jugador, {
+        equipo,
+        club,
+        numero,
+        puedeArrastrar,
+        sala,
+        esBanco = false,
+        esMvp = false,
+        esLider = false,
+        esBloqueado = false,
+        esLiderElegible = false,
+        esClickeable = false,
+        solicitudTexto = ''
+    }) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'tactica-token';
@@ -1239,12 +1808,18 @@
         if (jugador.desconectado) btn.classList.add('tactica-token--desconectado');
         if (puedeArrastrar) btn.classList.add('tactica-token--draggable');
         if (esMvp) btn.classList.add('tactica-token--mvp');
+        if (esLider) btn.classList.add('tactica-token--lider');
+        if (esBloqueado) btn.classList.add('tactica-token--bloqueado');
+        if (esLiderElegible) btn.classList.add('tactica-token--lider-elegible');
+        if (esClickeable || esLiderElegible) btn.classList.add('tactica-token--clickable');
         btn.dataset.jugadorId = jugador.id;
         btn.dataset.equipo = equipo || '';
+        if (jugador.admin) btn.dataset.admin = 'true';
 
-        const prefijo = jugador.admin ? '★ ' : '';
-        const sufijo = jugador.id === estado.tuId ? ' (vos)' : '';
-        btn.setAttribute('aria-label', `${jugador.nombre}${esMvp ? ' MVP' : ''}${esBanco ? ' (en el banco)' : ''}`);
+        btn.setAttribute(
+            'aria-label',
+            `${jugador.nombre}${jugador.admin ? ', admin' : ''}${esLider ? ', líder' : ''}${esBloqueado ? ', bloqueado' : ''}${esMvp ? ' MVP' : ''}${esBanco ? ' (en el banco)' : ''}${solicitudTexto ? `, solicita ${solicitudTexto}` : ''}`
+        );
 
         const disco = crearElemento('span', 'tactica-token__disco');
         const dorsal = jugador.avatar || numero || '';
@@ -1261,10 +1836,35 @@
             disco.style.borderColor = '#64748b';
         }
 
-        const etiqueta = crearElemento('span', 'tactica-token__nombre', `${prefijo}${jugador.nombre}${sufijo}`);
+        const etiqueta = crearElemento('span', 'tactica-token__nombre');
+        if (jugador.admin) {
+            etiqueta.appendChild(crearSvgIcono('admin', { className: 'tactica-token__admin', size: 11, emblema: true }));
+        }
+        etiqueta.appendChild(crearElemento('span', 'tactica-token__nombre-txt', jugador.nombre));
         btn.append(disco, etiqueta);
+        if (solicitudTexto) {
+            const badgeSol = crearElemento('span', 'tactica-token__solicitud');
+            badgeSol.title = `Solicitó unirse a ${solicitudTexto}`;
+            badgeSol.append(
+                crearSvgIcono('solicitar', { className: 'ui-svg', size: 10 }),
+                crearElemento('span', '', solicitudTexto)
+            );
+            btn.appendChild(badgeSol);
+        }
+        if (esLider) {
+            const badgeLider = crearElemento('span', 'tactica-token__lider');
+            badgeLider.title = 'Líder del equipo';
+            badgeLider.appendChild(crearSvgIcono('corona', { className: 'ui-svg', size: 12, emblema: true }));
+            btn.appendChild(badgeLider);
+        }
+        if (esBloqueado) {
+            const badgeBloq = crearElemento('span', 'tactica-token__bloqueado');
+            badgeBloq.title = 'Bloqueado por el líder o admin';
+            badgeBloq.appendChild(crearSvgIcono('candado-cerrado', { className: 'ui-svg', size: 11, emblema: true }));
+            btn.appendChild(badgeBloq);
+        }
         if (esMvp) {
-            btn.appendChild(crearElemento('span', 'tactica-token__mvp', '★ MVP'));
+            btn.appendChild(crearBadgeMvp('tactica-token__mvp'));
         }
 
         btn.addEventListener('pointerenter', evento => mostrarStatsJugador(jugador, equipo, evento));
@@ -1273,12 +1873,26 @@
         });
         btn.addEventListener('pointerleave', () => ocultarStatsJugador());
 
+        btn.addEventListener('click', evento => {
+            if (performance.now() < ignorarClickTacticaHasta) return;
+            evento.stopPropagation();
+            manejarClickTokenTactica(jugador, equipo);
+        });
+
+        btn.addEventListener('contextmenu', evento => {
+            evento.preventDefault();
+            evento.stopPropagation();
+            if (tacticaDragState && tacticaDragState.moved) return;
+            manejarContextMenuTokenTactica(jugador, btn, { x: evento.clientX, y: evento.clientY });
+        });
+
         if (puedeArrastrar) {
             btn.addEventListener('pointerdown', evento => {
                 if (evento.button && evento.button !== 0) return;
                 if (!estado.sala || (estado.sala.config && estado.sala.config.modoFormacionBeta === false)) return;
                 evento.preventDefault();
                 ocultarStatsJugador();
+                cerrarMenuAccionTactica();
                 limpiarDragTactica();
 
                 const ghost = document.createElement('div');
@@ -1337,18 +1951,72 @@
         }
 
         const miEquipo = yo && (yo.equipo === 'red' || yo.equipo === 'blue') ? yo.equipo : null;
+        const lideres = sala.lideres || {};
+        const bloqueoFormacionEquipo = sala.bloqueoFormacionEquipo || {};
         const Formacion = window.FormacionOnline;
+
+        if (estado.pendienteNuevoLider) {
+            const pend = estado.pendienteNuevoLider;
+            const sigueEnEquipo = yo && yo.equipo === pend.equipoOrigen && lideres[pend.equipoOrigen] === yo.id;
+            const companeros = sigueEnEquipo ? sala.jugadores.filter(j => j.equipo === pend.equipoOrigen && j.id !== yo.id) : [];
+            if (!sigueEnEquipo || !companeros.length) {
+                estado.pendienteNuevoLider = null;
+            }
+        }
+        const pendLider = estado.pendienteNuevoLider;
+
+        const canchaEl = $('tacticaCancha');
+        const bannerLider = $('tacticaLiderBanner');
+        const bannerLiderTexto = $('tacticaLiderBannerTexto');
+        if (canchaEl) canchaEl.classList.toggle('tactica-cancha--eligiendo-lider', !!pendLider);
+        if (bannerLider) {
+            bannerLider.hidden = !pendLider;
+            if (pendLider && bannerLiderTexto) {
+                bannerLiderTexto.textContent = pendLider.destinoEquipo
+                    ? 'Hacé clic en un compañero de tu equipo para asignarle el liderazgo antes de cambiar de equipo.'
+                    : 'Hacé clic en un compañero de tu equipo para asignarle el puesto de líder antes de ir al banco.';
+            }
+        }
+
+        if (tacticaAccionJugadorId && !sala.jugadores.some(j => j.id === tacticaAccionJugadorId)) {
+            cerrarMenuAccionTactica();
+        }
+
         const renderizarMenuFormacion = (equipo, cantidad, club) => {
             const btn = $(equipo === 'blue' ? 'btnFormacionAzul' : 'btnFormacionRojo');
             const menu = $(equipo === 'blue' ? 'menuFormacionAzul' : 'menuFormacionRojo');
+            const btnLock = $(equipo === 'blue' ? 'btnBloquearFormacionAzul' : 'btnBloquearFormacionRojo');
             if (!btn || !menu) return;
 
-            const puedeEditarEquipo = (miEquipo === equipo) || (admin && !miEquipo);
+            const permForm = yo && Formacion && typeof Formacion.puedeEditarFormacionEquipo === 'function'
+                ? Formacion.puedeEditarFormacionEquipo({ actor: yo, equipo, sala })
+                : { ok: (miEquipo === equipo) || (admin && !miEquipo), error: 'Solo podés cambiar la formación de tu propio equipo' };
+            const puedeEditarEquipo = !pendLider && !!permForm.ok;
             const habilitado = puedeEditarEquipo && cantidad > 0;
             btn.disabled = !habilitado;
-            btn.title = !puedeEditarEquipo
-                ? 'Solo podés cambiar la formación de tu propio equipo'
+            btn.title = !permForm.ok
+                ? (permForm.error || 'Solo podés cambiar la formación de tu propio equipo')
                 : (cantidad > 0 ? `Elegir formación básica (${cantidad} jugadores)` : 'Sumá jugadores al equipo');
+
+            if (btnLock) {
+                const esLiderEq = !!(yo && lideres[equipo] === yo.id);
+                const estaBloqEq = !!bloqueoFormacionEquipo[equipo];
+                const puedeAlternar = (esLiderEq || admin) && cantidad > 0;
+                const mostrarSoloLectura = !puedeAlternar && estaBloqEq && miEquipo === equipo;
+                btnLock.hidden = !(puedeAlternar || mostrarSoloLectura);
+                btnLock.disabled = !puedeAlternar || !!pendLider;
+                btnLock.classList.toggle('tactica-lock-btn--locked', estaBloqEq);
+                btnLock.classList.toggle('tactica-lock-btn--readonly', mostrarSoloLectura);
+                btnLock.setAttribute('aria-pressed', estaBloqEq ? 'true' : 'false');
+                btnLock.textContent = '';
+                btnLock.append(
+                    crearSvgIcono(estaBloqEq ? 'candado-cerrado' : 'candado-abierto', { className: 'ui-svg ui-svg--lock', size: 13 }),
+                    crearElemento('span', '', estaBloqEq ? (mostrarSoloLectura ? 'Solo líder' : 'Bloqueado') : 'Libre')
+                );
+                btnLock.title = puedeAlternar
+                    ? (estaBloqEq ? 'Posiciones bloqueadas: solo el líder puede moverlas (clic para desbloquear)' : 'Bloquear posiciones del equipo (solo líder)')
+                    : 'El líder bloqueó las posiciones de este equipo';
+            }
 
             if (!habilitado && formacionMenuAbierto === equipo) {
                 formacionMenuAbierto = null;
@@ -1404,11 +2072,76 @@
         renderizarMenuFormacion('red', rojos.length, clubRed);
         renderizarMenuFormacion('blue', azules.length, clubBlue);
 
+        const solicitudes = sala.solicitudesEquipo || { red: [], blue: [] };
+        const nombreCortoRojo = (clubRed && clubRed.nombreCorto) || 'Rojo';
+        const nombreCortoAzul = (clubBlue && clubBlue.nombreCorto) || 'Azul';
+
         document.querySelectorAll('[data-tactica-unirme]').forEach(btn => {
             const eq = btn.dataset.tacticaUnirme || '';
-            const puede = yo && (yo.equipo || '') !== eq && (admin || !bloqueado);
-            btn.hidden = !puede;
+            if (!yo || (yo.equipo || '') === eq) {
+                btn.hidden = true;
+                return;
+            }
+            if (eq === '') {
+                btn.hidden = false;
+                btn.dataset.modoSolicitar = '0';
+                btn.classList.remove('tactica-join-btn--solicitado');
+                btn.textContent = 'Ir al banco';
+                return;
+            }
+            const cantEq = eq === 'red' ? rojos.length : azules.length;
+            const equipoLleno = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && cantEq >= sala.maxPorEquipo);
+            const puedeDirecto = admin || (!bloqueado && !equipoLleno);
+            if (puedeDirecto) {
+                btn.hidden = false;
+                btn.dataset.modoSolicitar = '0';
+                btn.classList.remove('tactica-join-btn--solicitado');
+                btn.textContent = 'Unirme';
+                btn.title = 'Unirme al equipo';
+            } else if (!miEquipo) {
+                const yaSolicito = Array.isArray(solicitudes[eq]) && solicitudes[eq].includes(yo.id);
+                btn.hidden = false;
+                btn.dataset.modoSolicitar = '1';
+                btn.classList.toggle('tactica-join-btn--solicitado', yaSolicito);
+                btn.textContent = '';
+                btn.append(
+                    crearSvgIcono(yaSolicito ? 'check' : 'solicitar', { className: 'ui-svg', size: 12 }),
+                    crearElemento('span', '', yaSolicito ? 'Solicitado' : 'Solicitar')
+                );
+                btn.title = yaSolicito ? 'Cancelar solicitud de ingreso' : 'Solicitar unirse a este equipo';
+            } else {
+                btn.hidden = true;
+            }
         });
+
+        const boxSolicitar = $('tacticaSolicitarEquipos');
+        const btnSolRojo = $('btnSolicitarRojo');
+        const btnSolAzul = $('btnSolicitarAzul');
+        if (boxSolicitar) {
+            boxSolicitar.hidden = !(yo && !miEquipo);
+            if (yo && !miEquipo) {
+                const solRed = Array.isArray(solicitudes.red) && solicitudes.red.includes(yo.id);
+                const solBlue = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(yo.id);
+                if (btnSolRojo) {
+                    btnSolRojo.classList.toggle('tactica-solicitar-btn--activo', solRed);
+                    btnSolRojo.textContent = '';
+                    btnSolRojo.append(
+                        crearSvgIcono(solRed ? 'check' : 'solicitar', { className: 'ui-svg', size: 12 }),
+                        crearElemento('span', '', solRed ? `Pedido ${nombreCortoRojo}` : `Pedir ${nombreCortoRojo}`)
+                    );
+                    btnSolRojo.title = solRed ? `Cancelar solicitud a ${clubRed.nombre}` : `Solicitar unirse a ${clubRed.nombre}`;
+                }
+                if (btnSolAzul) {
+                    btnSolAzul.classList.toggle('tactica-solicitar-btn--activo', solBlue);
+                    btnSolAzul.textContent = '';
+                    btnSolAzul.append(
+                        crearSvgIcono(solBlue ? 'check' : 'solicitar', { className: 'ui-svg', size: 12 }),
+                        crearElemento('span', '', solBlue ? `Pedido ${nombreCortoAzul}` : `Pedir ${nombreCortoAzul}`)
+                    );
+                    btnSolAzul.title = solBlue ? `Cancelar solicitud a ${clubBlue.nombre}` : `Solicitar unirse a ${clubBlue.nombre}`;
+                }
+            }
+        }
 
         contTokens.textContent = '';
         contBanco.textContent = '';
@@ -1417,7 +2150,13 @@
                 const rawPos = jugador.formacion
                     || (Formacion ? Formacion.posicionFormacionPorDefecto(equipo, idx) : { x: equipo === 'blue' ? 0.72 : 0.28, y: 0.5 });
                 const pos = Formacion ? (Formacion.clampFormacionEquipo(rawPos, equipo) || rawPos) : rawPos;
-                const puedeArrastrar = (jugador.id === estado.tuId) || (miEquipo === equipo) || (admin && !miEquipo);
+                const puedeArrastrar = !pendLider && !!(yo && Formacion && typeof Formacion.puedeMoverEnTactica === 'function'
+                    ? Formacion.puedeMoverEnTactica({ actor: yo, objetivo: jugador, destinoEquipo: equipo, sala }).ok
+                    : ((jugador.id === estado.tuId) || (miEquipo === equipo) || admin));
+                const esLider = lideres[equipo] === jugador.id;
+                const esBloqueado = !!jugador.bloqueadoTactica;
+                const esLiderElegible = !!(pendLider && equipo === pendLider.equipoOrigen && yo && jugador.id !== yo.id);
+                const esClickeable = esLiderElegible;
                 const token = crearTokenTactica(jugador, {
                     equipo,
                     club,
@@ -1425,7 +2164,11 @@
                     puedeArrastrar,
                     sala,
                     esBanco: false,
-                    esMvp: !!(mvpId && jugador.id === mvpId)
+                    esMvp: !!(mvpId && jugador.id === mvpId),
+                    esLider,
+                    esBloqueado,
+                    esLiderElegible,
+                    esClickeable
                 });
                 token.style.left = `${(pos.x * 100).toFixed(2)}%`;
                 token.style.top = `${(pos.y * 100).toFixed(2)}%`;
@@ -1439,8 +2182,16 @@
         if (!suplentes.length) {
             contBanco.appendChild(crearElemento('span', 'tactica-banco__vacio', 'Sin jugadores en el banco.'));
         } else {
+            const soyLiderDeAlgunEquipo = !!(yo && ((lideres.red === yo.id) || (lideres.blue === yo.id)));
             suplentes.forEach((jugador, idx) => {
-                const puedeArrastrar = admin || (jugador.id === estado.tuId && !bloqueado);
+                const puedeArrastrar = !pendLider && (admin || soyLiderDeAlgunEquipo || (jugador.id === estado.tuId && !bloqueado));
+                const solRed = Array.isArray(solicitudes.red) && solicitudes.red.includes(jugador.id);
+                const solBlue = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(jugador.id);
+                const eqPedidos = [];
+                if (solRed) eqPedidos.push({ eq: 'red', nombre: nombreCortoRojo });
+                if (solBlue) eqPedidos.push({ eq: 'blue', nombre: nombreCortoAzul });
+                const solicitudTexto = eqPedidos.map(p => p.nombre).join('/');
+
                 const token = crearTokenTactica(jugador, {
                     equipo: null,
                     club: null,
@@ -1448,9 +2199,47 @@
                     puedeArrastrar,
                     sala,
                     esBanco: true,
-                    esMvp: !!(mvpId && jugador.id === mvpId)
+                    esMvp: !!(mvpId && jugador.id === mvpId),
+                    esClickeable: false,
+                    solicitudTexto
                 });
-                contBanco.appendChild(token);
+
+                const eqGestionables = eqPedidos.filter(p => admin || (yo && lideres[p.eq] === yo.id));
+                if (eqGestionables.length) {
+                    const row = crearElemento('div', 'tactica-banco__row');
+                    row.appendChild(token);
+                    const respBox = crearElemento('div', 'tactica-banco__resp');
+                    eqGestionables.forEach(p => {
+                        const btnOk = crearElemento('button', 'tactica-banco__resp-btn tactica-banco__resp-btn--ok');
+                        btnOk.type = 'button';
+                        btnOk.title = `Aceptar en ${p.nombre}`;
+                        btnOk.setAttribute('aria-label', `Aceptar a ${jugador.nombre} en ${p.nombre}`);
+                        btnOk.dataset.aceptarSolicitud = p.eq;
+                        btnOk.dataset.jugadorId = jugador.id;
+                        btnOk.appendChild(crearSvgIcono('check', { className: 'ui-svg', size: 12 }));
+                        btnOk.addEventListener('click', evento => {
+                            evento.stopPropagation();
+                            accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: p.eq, aceptar: true });
+                        });
+
+                        const btnNo = crearElemento('button', 'tactica-banco__resp-btn tactica-banco__resp-btn--no');
+                        btnNo.type = 'button';
+                        btnNo.title = `Rechazar solicitud (${p.nombre})`;
+                        btnNo.setAttribute('aria-label', `Rechazar solicitud de ${jugador.nombre} (${p.nombre})`);
+                        btnNo.dataset.rechazarSolicitud = p.eq;
+                        btnNo.dataset.jugadorId = jugador.id;
+                        btnNo.appendChild(crearSvgIcono('equis', { className: 'ui-svg', size: 12 }));
+                        btnNo.addEventListener('click', evento => {
+                            evento.stopPropagation();
+                            accion('sala:responderSolicitud', { jugadorId: jugador.id, equipo: p.eq, aceptar: false });
+                        });
+                        respBox.append(btnOk, btnNo);
+                    });
+                    row.appendChild(respBox);
+                    contBanco.appendChild(row);
+                } else {
+                    contBanco.appendChild(token);
+                }
             });
         }
     }
@@ -1530,11 +2319,21 @@
                 item.addEventListener('pointerleave', () => ocultarStatsJugador());
                 const etiquetaAvatar = jugador.avatar ? `[${jugador.avatar}] ` : '';
                 const nombre = crearElemento('span', 'online-jugador__nombre');
-                nombre.textContent = `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}${jugador.id === estado.tuId ? ' (vos)' : ''}`;
+                nombre.textContent = `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}`;
                 item.appendChild(nombre);
                 if (jugador.id === sala.hostId) item.appendChild(crearElemento('span', 'online-jugador__host', 'HOST'));
-                if (jugador.admin) item.appendChild(crearElemento('span', 'online-jugador__admin', '★'));
-                if (jugador.escribiendo) item.appendChild(crearElemento('span', 'online-jugador__escribiendo', '💬'));
+                if (jugador.admin) {
+                    const adm = crearElemento('span', 'online-jugador__admin');
+                    adm.title = 'Administrador';
+                    adm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 13, emblema: true }));
+                    item.appendChild(adm);
+                }
+                if (jugador.escribiendo) {
+                    const esc = crearElemento('span', 'online-jugador__escribiendo');
+                    esc.title = 'Escribiendo…';
+                    esc.appendChild(crearSvgIcono('chat', { className: 'ui-svg', size: 13 }));
+                    item.appendChild(esc);
+                }
                 if (jugador.desconectado) item.appendChild(crearElemento('span', 'online-jugador__estado', 'reconectando…'));
 
                 if (admin) {
@@ -1542,15 +2341,20 @@
                     if (indice > 0) acciones.appendChild(botonMini('◀', `Mover a ${nombreEquipoSala(columnas[indice - 1], sala)}`, () => moverJugador(jugador.id, columnas[indice - 1])));
                     if (indice < 2) acciones.appendChild(botonMini('▶', `Mover a ${nombreEquipoSala(columnas[indice + 1], sala)}`, () => moverJugador(jugador.id, columnas[indice + 1])));
                     if (jugador.id !== estado.tuId) {
-                        acciones.appendChild(botonMini('★', jugador.admin ? 'Sacar admin' : 'Dar admin', () => accion('sala:admin', { jugadorId: jugador.id })));
-                        acciones.appendChild(botonMini('✕', 'Echar de la sala', () => accion('sala:echar', { jugadorId: jugador.id })));
+                        const btnAdm = botonMini('', jugador.admin ? 'Sacar admin' : 'Dar admin', () => accion('sala:admin', { jugadorId: jugador.id }));
+                        btnAdm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 12 }));
+                        acciones.appendChild(btnAdm);
+
+                        const btnKick = botonMini('', 'Echar de la sala', () => accion('sala:echar', { jugadorId: jugador.id }));
+                        btnKick.appendChild(crearSvgIcono('expulsar', { className: 'ui-svg', size: 12 }));
+                        acciones.appendChild(btnKick);
                     }
                     item.appendChild(acciones);
                 }
                 lista.appendChild(item);
             });
 
-            const puedeUnirse = yo && (yo.equipo || '') !== equipo && (admin || !sala.config.equiposBloqueados);
+            const puedeUnirse = yo && (yo.equipo || '') !== equipo && (equipo === '' || admin || !sala.config.equiposBloqueados);
             seccion.querySelector('[data-unirme]').hidden = !puedeUnirse;
         });
     }
@@ -1578,7 +2382,7 @@
             const jugadorId = evento.dataTransfer.getData('text/plain');
             if (jugadorId) moverJugador(jugadorId, seccion.dataset.equipo);
         });
-        seccion.querySelector('[data-unirme]').addEventListener('click', () => moverJugador(estado.tuId, seccion.dataset.equipo));
+        seccion.querySelector('[data-unirme]').addEventListener('click', () => iniciarCambioEquipoPropio(seccion.dataset.equipo || null));
     });
 
     document.addEventListener('dragstart', evento => {
@@ -1702,16 +2506,6 @@
         const mapa = mapaPorId(mapaMostradoId) || sala.mapa;
         const idxClub = estado.estadiosClubes.findIndex(e => e.id === mapaMostradoId);
         const enVistaPrevia = !admin && !!estado.mapaPreviewLocalId && estado.mapaPreviewLocalId !== sala.config.mapaId;
-
-        if ($('lobbyEstadioNombre')) {
-            const mapaSala = mapaPorId(sala.config.mapaId) || sala.mapa;
-            const tamObjLobby = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '5v5');
-            const nombreSalaMapa = mapaSala ? mapaSala.name : '—';
-            const textoTamLobby = tamObjLobby ? (tamObjLobby.nombre || tamObjLobby.etiqueta) : '';
-            $('lobbyEstadioNombre').textContent = textoTamLobby
-                ? `${nombreSalaMapa} · ${textoTamLobby}`
-                : nombreSalaMapa;
-        }
 
         if ($('stadiumHeroEstado')) {
             const estEl = $('stadiumHeroEstado');
@@ -1877,38 +2671,6 @@
         img.src = url;
     }
 
-    function formatearGolesEquipo(goles, equipo) {
-        const lista = (goles || []).filter(g => g.equipo === equipo);
-        if (!lista.length) return '';
-        const agrupados = new Map();
-        lista.forEach(g => {
-            const nombre = `${g.autor || 'Gol'}${g.enContra ? ' (EC)' : ''}`;
-            const min = g.minuto ? `${g.minuto}'${g.extra ? '+' : ''}` : '';
-            if (!agrupados.has(nombre)) agrupados.set(nombre, []);
-            if (min) agrupados.get(nombre).push(min);
-        });
-        return Array.from(agrupados.entries())
-            .map(([nombre, mins]) => (mins.length ? `${nombre} ${mins.join(', ')}` : nombre))
-            .join(' · ');
-    }
-
-    function actualizarGoleadoresHud(sala) {
-        const cont = $('hudGolesResumen');
-        const listaRojo = $('hudGolesListaRojo');
-        const listaAzul = $('hudGolesListaAzul');
-        if (!cont || !listaRojo || !listaAzul) return;
-
-        const resumenActivo = !sala.config || sala.config.resumenActivo !== false;
-        const goles = sala.partido
-            ? (sala.partido.goles || [])
-            : (resumenActivo && sala.ultimoResultado && Array.isArray(sala.ultimoResultado.goles) ? sala.ultimoResultado.goles : []);
-        const txtRed = formatearGolesEquipo(goles, 'red');
-        const txtBlue = formatearGolesEquipo(goles, 'blue');
-        listaRojo.textContent = txtRed;
-        listaAzul.textContent = txtBlue;
-        cont.hidden = !(txtRed || txtBlue);
-    }
-
     function dibujarMatchupClubes(sala) {
         if (!window.ClubesLaChaula) return;
         const admin = soyAdmin();
@@ -1966,13 +2728,15 @@
         if ($('hudNombreRojo')) $('hudNombreRojo').textContent = sinTildesMayus(clubRed.nombre);
         if ($('hudNombreAzul')) $('hudNombreAzul').textContent = sinTildesMayus(clubBlue.nombre);
 
+        const enPartidoReal = !!(sala.partido && !sala.partido.practica);
         const resumenActivo = !sala.config || sala.config.resumenActivo !== false;
-        const marcador = sala.partido
-            ? sala.partido.marcador
-            : (resumenActivo && sala.ultimoResultado ? sala.ultimoResultado.marcador : { red: 0, blue: 0 });
+        const marcador = enPartidoReal
+            ? (sala.partido.marcador || { red: 0, blue: 0 })
+            : (resumenActivo && sala.ultimoResultado && sala.ultimoResultado.marcador
+                ? sala.ultimoResultado.marcador
+                : { red: 0, blue: 0 });
         if ($('lobbyGolesRojo')) $('lobbyGolesRojo').textContent = String(marcador.red || 0);
         if ($('lobbyGolesAzul')) $('lobbyGolesAzul').textContent = String(marcador.blue || 0);
-        actualizarGoleadoresHud(sala);
     }
 
     function mapaPorId(id) {
@@ -2707,14 +3471,6 @@
         }
     }
 
-    const SVG_NS = 'http://www.w3.org/2000/svg';
-
-    function svgEl(tag, attrs) {
-        const el = document.createElementNS(SVG_NS, tag);
-        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
-        return el;
-    }
-
     function crearSvgStat(tipo) {
         const svg = svgEl('svg', { viewBox: '0 0 24 24', class: `stat-svg stat-svg--${tipo}`, 'aria-hidden': 'true' });
         if (tipo === 'pelota') {
@@ -2774,7 +3530,7 @@
         return grupo;
     }
 
-    function renderizarTarjetasPuntuacion(puntuacion) {
+    function renderizarTarjetasPuntuacion(puntuacion, enPartidoReal = false) {
         const contRojo = $('puntuacionRojo');
         const contAzul = $('puntuacionAzul');
         if (!contRojo || !contAzul) return;
@@ -2785,7 +3541,7 @@
         ].forEach(({ equipo, cont }) => {
             cont.textContent = '';
             if (!puntuacion || !Array.isArray(puntuacion.jugadores) || !puntuacion.jugadores.length) {
-                cont.appendChild(crearElemento('p', 'lobby-score-empty', 'Sin partido anterior todavía.'));
+                cont.appendChild(crearElemento('p', 'lobby-score-empty', enPartidoReal ? 'Sin jugadas registradas todavía.' : 'Sin partido anterior todavía.'));
                 return;
             }
             const lista = puntuacion.jugadores.filter(j => j.equipo === equipo);
@@ -2799,7 +3555,7 @@
                 fila.title = `Goles: ${j.goles} · Golazos: ${j.golazos} · Asistencias: ${j.asistencias} · Salvadas: ${j.atajadas} · Despejes: ${j.despejes} · Tiros: ${j.tiros} · Toques: ${j.toques}`;
                 const izq = crearElemento('span', 'lobby-score-name', j.nombre);
                 if (esMvp) {
-                    izq.appendChild(crearElemento('span', 'lobby-mvp-badge', 'MVP'));
+                    izq.appendChild(crearBadgeMvp('lobby-mvp-badge'));
                 }
                 const stats = crearElemento('span', 'lobby-score-stats');
                 stats.append(
@@ -2894,16 +3650,28 @@
         const lista = $('lobbyGolesLista');
         if (!lista) return;
 
+        const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
         const resumenActivo = !sala || !sala.config || sala.config.resumenActivo !== false;
         const resultado = resumenActivo && sala && sala.ultimoResultado ? sala.ultimoResultado : null;
-        const goles = resultado && Array.isArray(resultado.goles) ? resultado.goles : [];
+        const goles = enPartidoReal
+            ? (Array.isArray(sala.partido.goles) ? sala.partido.goles : [])
+            : (resultado && Array.isArray(resultado.goles) ? resultado.goles : []);
         lista.textContent = '';
-        if (!goles.length) {
+
+        if (!enPartidoReal && !resumenActivo) {
             lista.hidden = true;
+            lista.classList.remove('lobby-matchup-goles--vacio');
             return;
         }
 
         lista.hidden = false;
+        if (!goles.length) {
+            lista.classList.add('lobby-matchup-goles--vacio');
+            lista.appendChild(crearElemento('span', 'lobby-matchup-goles__vacio', enPartidoReal ? 'Sin goles en este partido' : 'Sin goles en el historial'));
+            return;
+        }
+
+        lista.classList.remove('lobby-matchup-goles--vacio');
         const enPartido = !!(sala && sala.partido);
         const colRed = crearElemento('div', 'lobby-matchup-goles__col lobby-matchup-goles__col--red');
         const colBlue = crearElemento('div', 'lobby-matchup-goles__col lobby-matchup-goles__col--blue');
@@ -2911,7 +3679,7 @@
         goles.forEach((gol, indice) => {
             const minTexto = gol.minuto ? `${gol.minuto}'${gol.extra ? '+' : ''}` : '';
             const autorTexto = `${gol.autor || 'Gol'}${gol.enContra ? ' (EC)' : ''}${gol.golazo ? ' ★' : ''}`;
-            const puedeVer = !enPartido && !!gol.tieneReplay;
+            const puedeVer = !enPartidoReal && !enPartido && !!gol.tieneReplay;
             const chip = crearElemento(
                 puedeVer ? 'button' : 'span',
                 `lobby-goal-chip lobby-goal-chip--${gol.equipo === 'blue' ? 'blue' : 'red'}`
@@ -3224,13 +3992,14 @@
     }
 
     function dibujarUltimoResultado(sala) {
+        const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
         const resumenActivo = !sala.config || sala.config.resumenActivo !== false;
-        const resultado = resumenActivo ? sala.ultimoResultado : null;
+        const puntuacion = puntuacionActivaSala(sala);
         const bottomGrid = document.querySelector('.lobby-bottom-grid');
         if (bottomGrid) bottomGrid.classList.toggle('lobby-bottom-grid--sin-resumen', !resumenActivo);
         if ($('cardPuntuacionRojo')) $('cardPuntuacionRojo').hidden = !resumenActivo;
         if ($('cardPuntuacionAzul')) $('cardPuntuacionAzul').hidden = !resumenActivo;
-        renderizarTarjetasPuntuacion(resultado && resultado.puntuacion);
+        renderizarTarjetasPuntuacion(puntuacion, enPartidoReal);
         dibujarGolesLobby(sala);
         dibujarSpecReplayLobby(sala);
     }
@@ -3363,9 +4132,6 @@
     if ($('cfgResumen')) {
         $('cfgResumen').addEventListener('change', evento => accion('sala:config', { resumenActivo: evento.target.checked }));
     }
-    if ($('btnLobbyEstadio')) {
-        $('btnLobbyEstadio').addEventListener('click', () => cambiarTab('estadios'));
-    }
     if ($('panelBtnVolverJuego')) {
         $('panelBtnVolverJuego').addEventListener('click', async () => {
             if (!estado.sala || !estado.sala.partido) return;
@@ -3390,15 +4156,53 @@
             }
         });
     });
+    [['red', 'btnBloquearFormacionRojo'], ['blue', 'btnBloquearFormacionAzul']].forEach(([equipo, btnId]) => {
+        const btn = $(btnId);
+        if (!btn) return;
+        btn.addEventListener('click', evento => {
+            evento.stopPropagation();
+            if (!estado.sala || btn.disabled) return;
+            cerrarMenuFormacion();
+            cerrarMenuAccionTactica();
+            accion('sala:bloquearFormacion', { equipo });
+        });
+    });
+    if ($('btnCancelarNuevoLider')) {
+        $('btnCancelarNuevoLider').addEventListener('click', evento => {
+            evento.stopPropagation();
+            estado.pendienteNuevoLider = null;
+            if (estado.sala) dibujarTactica(estado.sala);
+        });
+    }
     window.addEventListener('pointerdown', evento => {
-        if (!formacionMenuAbierto) return;
-        if (evento.target && evento.target.closest && evento.target.closest('.tactica-formacion-picker')) return;
-        cerrarMenuFormacion();
+        if (formacionMenuAbierto) {
+            if (!evento.target || !evento.target.closest || !evento.target.closest('.tactica-formacion-picker')) {
+                cerrarMenuFormacion();
+            }
+        }
+        if (tacticaAccionJugadorId) {
+            if (evento.button === 2 && evento.target && evento.target.closest && evento.target.closest('.tactica-token')) {
+                return;
+            }
+            if (!evento.target || !evento.target.closest || (!evento.target.closest('#tacticaAccionMenu') && !evento.target.closest('.tactica-token'))) {
+                cerrarMenuAccionTactica();
+            }
+        }
     });
     document.querySelectorAll('[data-tactica-unirme]').forEach(btn => {
         btn.addEventListener('click', () => {
             if (!estado.sala || !estado.tuId) return;
-            moverJugador(estado.tuId, btn.dataset.tacticaUnirme || null);
+            if (btn.dataset.modoSolicitar === '1') {
+                accion('sala:solicitarEquipo', { equipo: btn.dataset.tacticaUnirme });
+                return;
+            }
+            iniciarCambioEquipoPropio(btn.dataset.tacticaUnirme || null);
+        });
+    });
+    document.querySelectorAll('[data-solicitar-equipo]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (!estado.sala || !estado.tuId) return;
+            accion('sala:solicitarEquipo', { equipo: btn.dataset.solicitarEquipo });
         });
     });
 
@@ -3407,10 +4211,15 @@
         const banco = $('tacticaBanco');
         const drag = tacticaDragState;
         if (!drag || !estado.sala) return;
+        const sala = estado.sala;
         const admin = soyAdmin();
-        const yo = estado.sala.jugadores.find(j => j.id === estado.tuId);
+        const yo = sala.jugadores.find(j => j.id === estado.tuId);
+        const obj = sala.jugadores.find(j => j.id === drag.jugadorId);
         const miEquipo = yo && (yo.equipo === 'red' || yo.equipo === 'blue') ? yo.equipo : null;
-        const bloqueado = !!(estado.sala.config && estado.sala.config.equiposBloqueados);
+        const lideres = sala.lideres || {};
+        const soyLiderRojo = !!(yo && lideres.red === yo.id);
+        const soyLiderAzul = !!(yo && lideres.blue === yo.id);
+        const bloqueado = !!(sala.config && sala.config.equiposBloqueados);
         const Formacion = window.FormacionOnline;
 
         if (cancha) cancha.classList.remove('tactica-cancha--drop-red', 'tactica-cancha--drop-blue');
@@ -3420,23 +4229,25 @@
         });
         drag.swapTargetId = null;
 
+        if (!yo || !obj) return;
+
         if (drag.moved) {
             let mejorToken = null;
             let mejorDist = Infinity;
             document.querySelectorAll('.tactica-token').forEach(tok => {
                 if (tok === drag.tokenEl || !tok.dataset.jugadorId || tok.dataset.jugadorId === drag.jugadorId) return;
-                const tokEquipo = tok.dataset.equipo === 'red' || tok.dataset.equipo === 'blue' ? tok.dataset.equipo : null;
-                const mismoEquipoSwap = !!(
-                    drag.origenEquipo
-                    && tokEquipo === drag.origenEquipo
-                    && (miEquipo === drag.origenEquipo || (admin && !miEquipo))
-                );
-                const tocaRival = !!(
-                    miEquipo
-                    && ((drag.origenEquipo && drag.origenEquipo !== miEquipo) || (tokEquipo && tokEquipo !== miEquipo))
-                );
-                const adminBancoSwap = !!(admin && !tocaRival && (!miEquipo || drag.origenEquipo === miEquipo || tokEquipo === miEquipo));
-                if (!mismoEquipoSwap && !adminBancoSwap) return;
+                const tokObj = sala.jugadores.find(j => j.id === tok.dataset.jugadorId);
+                if (!tokObj) return;
+                if (Formacion && typeof Formacion.puedeIntercambiarEnTactica === 'function') {
+                    const permSwap = Formacion.puedeIntercambiarEnTactica({
+                        actor: yo,
+                        jugadorA: obj,
+                        jugadorB: tokObj,
+                        sala
+                    });
+                    const aceptaHandoff = permSwap.requiereNuevoLider && obj.id === yo.id;
+                    if (!permSwap.ok && !aceptaHandoff) return;
+                }
 
                 if (tok.classList.contains('tactica-token--bench')) {
                     const tr = tok.getBoundingClientRect();
@@ -3470,7 +4281,10 @@
         if (banco) {
             const br = banco.getBoundingClientRect();
             if (clientX >= br.left && clientX <= br.right && clientY >= br.top && clientY <= br.bottom) {
-                const puedeBanco = esPropio ? (admin || !bloqueado) : (admin && (!miEquipo || drag.origenEquipo === miEquipo || !drag.origenEquipo));
+                const permBanco = Formacion && typeof Formacion.puedeMoverEnTactica === 'function'
+                    ? Formacion.puedeMoverEnTactica({ actor: yo, objetivo: obj, destinoEquipo: null, sala })
+                    : { ok: esPropio ? true : admin };
+                const puedeBanco = permBanco.ok || (esPropio && permBanco.requiereNuevoLider);
                 if (puedeBanco) {
                     banco.classList.add('tactica-banco--drop');
                     drag.targetEquipo = null;
@@ -3487,10 +4301,23 @@
                 const rawY = (clientY - cr.top) / cr.height;
                 let equipoDestino = rawX >= 0.5 ? 'blue' : 'red';
                 if (!esPropio && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue')) {
-                    equipoDestino = drag.origenEquipo;
+                    if (!admin) {
+                        equipoDestino = drag.origenEquipo;
+                    }
+                } else if (!esPropio && !drag.origenEquipo && !admin) {
+                    if (soyLiderRojo && !soyLiderAzul) equipoDestino = 'red';
+                    else if (soyLiderAzul && !soyLiderRojo) equipoDestino = 'blue';
                 } else if (esPropio && !admin && bloqueado && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue')) {
                     equipoDestino = drag.origenEquipo;
                 }
+
+                const permPitch = Formacion && typeof Formacion.puedeMoverEnTactica === 'function'
+                    ? Formacion.puedeMoverEnTactica({ actor: yo, objetivo: obj, destinoEquipo: equipoDestino, sala })
+                    : { ok: true };
+                if (!permPitch.ok && !(esPropio && permPitch.requiereNuevoLider)) {
+                    return;
+                }
+
                 const clamped = Formacion
                     ? Formacion.clampFormacionEquipo({ x: rawX, y: rawY }, equipoDestino)
                     : { x: Math.max(0.06, Math.min(0.94, rawX)), y: Math.max(0.1, Math.min(0.9, rawY)) };
@@ -3522,11 +4349,20 @@
         if (evento && typeof evento.clientX === 'number' && typeof evento.clientY === 'number') {
             evaluarDropTactica(evento.clientX, evento.clientY);
         }
-        const { jugadorId, moved, targetEquipo, targetPos, swapTargetId } = drag;
+        const { jugadorId, origenEquipo, moved, targetEquipo, targetPos, swapTargetId } = drag;
         limpiarDragTactica();
         if (moved && estado.sala && (!estado.sala.config || estado.sala.config.modoFormacionBeta !== false)) {
+            ignorarClickTacticaHasta = performance.now() + 250;
             if (swapTargetId && swapTargetId !== jugadorId) {
-                accion('sala:intercambiarTactica', { jugadorAId: jugadorId, jugadorBId: swapTargetId });
+                if (jugadorId === estado.tuId) {
+                    const objB = estado.sala.jugadores.find(j => j.id === swapTargetId);
+                    const eqDest = objB && (objB.equipo === 'red' || objB.equipo === 'blue') ? objB.equipo : null;
+                    iniciarCambioEquipoPropio(eqDest, { swapTargetId });
+                } else {
+                    accion('sala:intercambiarTactica', { jugadorAId: jugadorId, jugadorBId: swapTargetId });
+                }
+            } else if (jugadorId === estado.tuId && origenEquipo && targetEquipo !== origenEquipo) {
+                iniciarCambioEquipoPropio(targetEquipo, { formacion: targetPos });
             } else {
                 moverJugador(jugadorId, targetEquipo, targetPos);
             }
@@ -3730,12 +4566,10 @@
         const abierto = !!(estado.chat && estado.chat.abierto);
 
         if (panel) panel.hidden = !abierto;
-        const hasRec = !!(!abierto && estado.chat && estado.chat.tieneRecomendacion);
         botones.forEach(btn => {
             btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
             btn.classList.toggle('hud-action-btn--activo', abierto);
-            if (hasRec) btn.dataset.hasRec = '1';
-            else delete btn.dataset.hasRec;
+            delete btn.dataset.hasRec;
         });
         const textoBadge = window.ChatEstadoOnline
             ? window.ChatEstadoOnline.formatearSinLeer(estado.chat.sinLeer)
@@ -3745,7 +4579,7 @@
             badge.hidden = !textoBadge;
         });
         if (previewFeed) {
-            previewFeed.hidden = abierto || estado.panelVisible || !previewFeed.children.length;
+            previewFeed.hidden = abierto || !previewFeed.children.length;
         }
         if (abierto) {
             const mensajes = $('chatMensajes');
@@ -3781,12 +4615,19 @@
 
     function agregarPreviewChat(mensaje) {
         const feed = $('chatPreviewFeed');
-        if (!feed || !mensaje || (estado.chat && estado.chat.abierto) || estado.panelVisible) return;
+        if (!feed || !mensaje || (estado.chat && estado.chat.abierto)) return;
         const item = crearElemento('p', 'chat-preview-item');
         if (mensaje.sistema) {
             item.classList.add('online-chat__sistema');
         } else {
-            const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`, `${mensaje.admin ? '★ ' : ''}${mensaje.de}: `);
+            const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
+            if (mensaje.admin) {
+                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11, emblema: true });
+                admIco.style.verticalAlign = '-1px';
+                admIco.style.marginRight = '4px';
+                autor.appendChild(admIco);
+            }
+            autor.appendChild(document.createTextNode(`${mensaje.de}: `));
             item.appendChild(autor);
         }
         item.appendChild(document.createTextNode(mensaje.texto));
@@ -3829,7 +4670,14 @@
         const contenedor = $('chatMensajes');
         const linea = crearElemento('p', mensaje.sistema ? 'online-chat__sistema' : 'online-chat__mensaje');
         if (!mensaje.sistema) {
-            const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`, `${mensaje.admin ? '★ ' : ''}${mensaje.de}: `);
+            const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
+            if (mensaje.admin) {
+                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11, emblema: true });
+                admIco.style.verticalAlign = '-1px';
+                admIco.style.marginRight = '4px';
+                autor.appendChild(admIco);
+            }
+            autor.appendChild(document.createTextNode(`${mensaje.de}: `));
             linea.appendChild(autor);
         }
         linea.appendChild(document.createTextNode(mensaje.texto));
