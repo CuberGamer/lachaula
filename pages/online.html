@@ -6,7 +6,7 @@
     <title>La Chaula | Online</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/global.css">
     <link rel="stylesheet" href="../css/crear-sala.css">
     <link rel="stylesheet" href="../css/ssf-theme.css">
@@ -178,29 +178,6 @@
                 </div>
 
                 <div id="panelSala" class="online-panel online-panel--tabs">
-                    <header class="online-panel__topbar">
-                        <div class="online-panel__roommeta">
-                            <h2 id="tituloSala">Sala</h2>
-                            <div class="online-panel__code">
-                                <span class="online-panel__clave-label">Contraseña</span>
-                                <strong id="claveActual" class="online-panel__clave-valor" data-testid="clave-actual">Sin contraseña</strong>
-                                <button id="btnToggleClave" class="online-mini online-panel__iconbtn" type="button" aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña" data-testid="btn-toggle-clave" hidden></button>
-                                <button id="copiarLink" class="online-mini online-panel__iconbtn" type="button" aria-label="Copiar link" title="Copiar link" data-testid="copiar-link">
-                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                                    </svg>
-                                </button>
-                                <button id="panelBtnVolverJuego" class="online-mini online-panel__navbtn" type="button" title="Volver al partido (Esc)" hidden>Volver</button>
-                                <button id="panelBtnChat" class="online-mini online-panel__chatbtn" type="button" aria-expanded="false" aria-controls="chatPanel" data-testid="panel-btn-chat" title="Mostrar u ocultar el chat (Enter)">
-                                    <span>Chat</span>
-                                    <span id="panelChatUnreadBadge" class="hud-chat-badge hud-chat-badge--mini" hidden>0</span>
-                                </button>
-                                <button id="panelBtnSalir" class="online-mini online-panel__exitbtn" type="button" aria-label="Salir de la sala" title="Salir de la sala">Exit</button>
-                            </div>
-                        </div>
-                    </header>
-
                     <!-- ========================= -->
                     <!-- MODAL CENTRAL: ESTADIOS   -->
                     <!-- ========================= -->
@@ -299,6 +276,20 @@
                     <section id="tabSala" class="online-tabpane online-tabpane--sala" role="tabpanel" aria-label="Sala y equipos">
                         <div class="lobby-sala-grid">
                             <aside class="lobby-side-panel" aria-label="Marcador y controles de partido">
+                                <div class="lobby-room-head lobby-room-head-card" data-testid="lobby-room-head-card">
+                                    <h2 id="tituloSala" class="lobby-room-head__title" data-testid="titulo-sala">Sala</h2>
+                                    <div class="lobby-room-head__actions">
+                                        <button id="panelBtnVolverJuego" class="online-mini online-panel__navbtn lobby-room-head__back" type="button" title="Volver al partido (Esc)" hidden>Volver</button>
+                                        <button id="panelBtnSalir" class="online-mini online-panel__exitbtn lobby-room-head__exit" type="button" aria-label="Salir de la sala" title="Salir de la sala" data-testid="panel-btn-salir">
+                                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                                                <polyline points="16 17 21 12 16 7"/>
+                                                <line x1="21" y1="12" x2="9" y2="12"/>
+                                            </svg>
+                                            <span>Exit</span>
+                                        </button>
+                                    </div>
+                                </div>
                                 <div class="lobby-center-actions">
                                     <div class="lobby-matchup-bar">
                                         <div class="lobby-matchup-main">
@@ -316,16 +307,13 @@
                                                 <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
                                             </button>
                                         </div>
-                                        <div id="lobbyGolesLista" class="lobby-matchup-goles lobby-matchup-goles--vacio" data-testid="lobby-goles">
-                                            <span class="lobby-matchup-goles__vacio">Sin goles en el historial</span>
-                                        </div>
+                                        <div id="lobbyGolesLista" class="lobby-matchup-goles" data-testid="lobby-goles" hidden></div>
                                     </div>
                                     <div class="lobby-play-row">
                                         <button id="iniciarDetener" class="ssf-button ssf-button-primary lobby-play-btn" type="button" data-start="true">PLAY</button>
                                         <button id="btnPractica" class="ssf-button lobby-practice-btn" type="button" title="Entrar a practicar libremente en el estadio elegido">PRÁCTICA</button>
                                     </div>
                                 </div>
-                                <p id="infoNoAdmin" class="online-nota" hidden>El admin elige los equipos, el estadio y arranca el partido.</p>
 
                                 <section id="lobbyMatchdayCard" class="lobby-matchday-card" data-testid="lobby-matchday-card" data-view="home" aria-label="Panel rápido de sala">
                                     <div id="lobbyMdHome" class="lobby-md-home">
@@ -360,23 +348,23 @@
                                                 </button>
                                             </div>
 
+                                            <div class="lobby-md-settings-row lobby-md-settings-row--2">
+                                                <button id="lobbyCfgTiroPotente" class="lobby-md-tile lobby-md-tile--toggle" type="button" data-md-setting="tiroPotente" data-tip-key="tiroPotente" data-testid="lobby-cfg-tiro-potente">
+                                                    <span class="lobby-md-tile__k">Tiro potente</span>
+                                                    <strong id="lobbyReglaTiroPotente" class="lobby-md-tile__v">Off</strong>
+                                                </button>
+                                                <button id="lobbyCfgTiroEfecto" class="lobby-md-tile lobby-md-tile--toggle" type="button" data-md-setting="tiroEfecto" data-tip-key="tiroEfecto" data-testid="lobby-cfg-tiro-efecto">
+                                                    <span class="lobby-md-tile__k">Tiro efecto</span>
+                                                    <strong id="lobbyReglaTiroEfecto" class="lobby-md-tile__v">Off</strong>
+                                                </button>
+                                            </div>
+
                                             <div id="lobbyClavePrivadaRow" class="lobby-md-passrow" data-testid="lobby-clave-privada-row" hidden>
                                                 <span class="lobby-md-passrow__label">Clave</span>
-                                                <code id="lobbyClavePrivadaValor" class="lobby-md-passrow__code" data-testid="lobby-clave-privada-valor">—</code>
+                                                <input id="lobbyClavePrivadaInput" class="lobby-md-passrow__input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Clave…" aria-label="Editar contraseña de la sala privada" data-testid="lobby-clave-privada-input">
+                                                <span id="lobbyClavePrivadaValor" class="lobby-md-passrow__code" data-testid="lobby-clave-privada-valor" hidden>Con clave</span>
                                                 <button id="lobbyBtnCopiarClave" class="lobby-md-passrow__btn" type="button" data-testid="lobby-btn-copiar-clave">Copiar</button>
                                             </div>
-                                        </div>
-
-                                        <div id="lobbyDorsalQuick" class="lobby-md-dorsal" data-testid="lobby-dorsal-quick">
-                                            <div class="lobby-md-dorsal__top">
-                                                <span id="lobbyDorsalPreview" class="lobby-md-disc" aria-hidden="true">10</span>
-                                                <div class="lobby-md-dorsal__title">
-                                                    <span class="lobby-md-label">Tu dorsal</span>
-                                                    <span id="lobbyDorsalClub" class="lobby-md-dorsal__club">Camiseta en cancha</span>
-                                                </div>
-                                                <input id="lobbyDorsalInput" class="lobby-md-dorsal__input" type="text" maxlength="2" placeholder="10" aria-label="Elegir dorsal o emoji" data-testid="lobby-dorsal-input">
-                                            </div>
-                                            <div id="lobbyDorsalPresets" class="lobby-md-dorsal__presets" role="group" aria-label="Dorsales libres recomendados" data-testid="lobby-dorsal-presets"></div>
                                         </div>
 
                                         <button id="lobbyBtnEstadio" class="lobby-md-stadium-card" type="button" data-tip-key="estadio" data-testid="lobby-btn-estadio">
@@ -418,6 +406,14 @@
                                         </div>
                                         <div id="lobbyMdPickerOptions" class="lobby-md-picker__options" role="listbox" aria-label="Opciones del ajuste"></div>
                                     </div>
+                                </section>
+
+                                <section id="lobbyDorsalQuick" class="lobby-md-dorsal lobby-dorsal-card" data-testid="lobby-dorsal-quick" aria-label="Tu dorsal">
+                                    <span id="lobbyDorsalPreview" class="lobby-md-disc" aria-hidden="true">10</span>
+                                    <label class="lobby-md-dorsal__editor" for="lobbyDorsalInput">
+                                        <span class="lobby-md-label">Tu dorsal</span>
+                                        <input id="lobbyDorsalInput" class="lobby-md-dorsal__input" type="text" maxlength="2" placeholder="10" aria-label="Elegir dorsal o emoji" data-testid="lobby-dorsal-input">
+                                    </label>
                                 </section>
                             </aside>
 
@@ -468,7 +464,12 @@
                                                 </div>
 
                                                 <div class="tactica-pitch-center-top">
-                                                    <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido" hidden>▶ Ver repeticiones</button>
+                                                    <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido" hidden>
+                                                        <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                                                            <polygon points="7 4 20 12 7 20 7 4"/>
+                                                        </svg>
+                                                        <span>Ver repeticiones</span>
+                                                    </button>
                                                 </div>
 
                                                 <div class="tactica-pitch-corner tactica-pitch-corner--blue">
@@ -555,7 +556,16 @@
                                                                 <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
                                                                 <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
                                                             </div>
-                                                            <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>← Formaciones</button>
+                                                            <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>
+                                                                <svg class="ui-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <rect x="2" y="4" width="20" height="16" rx="2.5"/>
+                                                                    <line x1="12" y1="4" x2="12" y2="20"/>
+                                                                    <circle cx="7" cy="9" r="1.4" fill="currentColor" stroke="none"/>
+                                                                    <circle cx="7" cy="15" r="1.4" fill="currentColor" stroke="none"/>
+                                                                    <circle cx="17" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                                                                </svg>
+                                                                <span>Formaciones</span>
+                                                            </button>
                                                             <div class="spec-replay__top-actions">
                                                                 <button id="specReplayAmpliar" class="spec-replay__iconbtn spec-replay__stage-expand" type="button" data-testid="spec-replay-expand" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
                                                             </div>
@@ -571,21 +581,26 @@
                                         </div>
                                     </div>
 
-                                    <section id="tacticaBanco" class="tactica-banco" data-testid="tactica-banco" aria-label="Banco de suplentes">
-                                        <img class="tactica-banco__bg-img" src="/img/banco-suplentes.jpg" alt="" aria-hidden="true" referrerpolicy="no-referrer">
-                                        <div class="tactica-banco__scrim" aria-hidden="true"></div>
-                                        <div class="tactica-banco__head">
-                                            <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
-                                            <div class="tactica-banco__acciones">
-                                                <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
-                                                <div id="tacticaSolicitarEquipos" class="tactica-banco__solicitar" data-testid="tactica-solicitar-equipos" hidden>
-                                                    <button id="btnSolicitarRojo" class="tactica-solicitar-btn tactica-solicitar-btn--red" type="button" data-solicitar-equipo="red" data-testid="btn-solicitar-red">Solicitar</button>
-                                                    <button id="btnSolicitarAzul" class="tactica-solicitar-btn tactica-solicitar-btn--blue" type="button" data-solicitar-equipo="blue" data-testid="btn-solicitar-blue">Solicitar</button>
+                                    <div class="tactica-bottom-row" data-testid="tactica-bottom-row">
+                                        <section id="tacticaBanco" class="tactica-banco" data-testid="tactica-banco" aria-label="Banco de suplentes">
+                                            <img class="tactica-banco__bg-img" src="/img/banco-suplentes.jpg" alt="" aria-hidden="true" referrerpolicy="no-referrer">
+                                            <div class="tactica-banco__scrim" aria-hidden="true"></div>
+                                            <div class="tactica-banco__head">
+                                                <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
+                                                <div class="tactica-banco__acciones">
+                                                    <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
                                                 </div>
                                             </div>
-                                        </div>
-                                        <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
-                                    </section>
+                                            <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
+                                        </section>
+                                        <button id="panelBtnChat" class="online-mini online-panel__chatbtn tactica-bench-chat" type="button" aria-expanded="false" aria-controls="chatPanel" data-testid="panel-btn-chat" title="Mostrar u ocultar el chat (Enter)">
+                                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                                            </svg>
+                                            <span>Chat</span>
+                                            <span id="panelChatUnreadBadge" class="hud-chat-badge hud-chat-badge--mini" hidden>0</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -778,6 +793,17 @@
         </form>
     </dialog>
 
+    <dialog id="dialogoSalirSala" class="online-dialogo online-dialogo--confirm" data-testid="dialogo-salir-sala">
+        <form method="dialog">
+            <h2 class="ssf-title">SALIR DE LA SALA</h2>
+            <p id="salirSalaMensaje" class="online-dialogo__mensaje">¿Seguro que querés salir de la sala?</p>
+            <div class="online-dialogo__botones">
+                <button class="ssf-button" value="cancelar" type="submit" data-testid="btn-cancelar-salir">Cancelar</button>
+                <button class="ssf-button ssf-button-danger" value="salir" type="submit" data-testid="btn-confirmar-salir">Salir</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="dialogoImportarHbs" class="online-dialogo online-dialogo--hbs">
         <form id="formImportarHbs" novalidate>
             <h2 class="ssf-title" title="Importar mapa .hbs">IMPORTAR MAPA .HBS</h2>
@@ -826,6 +852,7 @@
     <script src="../js/online/dibujo.js"></script>
     <script src="../js/online/repeticion.js"></script>
     <script src="../js/online/puntuacion.js"></script>
+    <script src="../js/online/reglas-especiales.js"></script>
     <script src="../js/online/motor-partido.js"></script>
     <script src="../js/online/p2p.js"></script>
     <script src="../js/online/chat-estado.js"></script>

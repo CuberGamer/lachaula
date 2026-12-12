@@ -719,10 +719,56 @@
             }
         }
 
-        function dibujarPelota(ball, escala = 1) {
+        function dibujarPelota(ball, escala = 1, ahora = 0) {
+            const powerCharge = Number(ball.powerCharge) || 0;
+            const powerActive = !!ball.powerActive;
+            const spin = Number(ball.spin) || 0;
+            const conPower = powerActive || powerCharge > 0.14;
+
+            if (conPower) {
+                const intensidad = powerActive ? 1 : Math.min(1, powerCharge);
+                const pulso = (Math.sin(ahora * 0.018) + 1) * 0.5;
+                context.save();
+                context.beginPath();
+                context.arc(ball.x, ball.y, ball.r + (3.2 + intensidad * 4.5 + pulso * 2.2) * escala, 0, Math.PI * 2);
+                context.strokeStyle = powerActive || intensidad >= 0.95
+                    ? `rgba(255, 72, 46, ${0.48 + pulso * 0.36})`
+                    : `rgba(251, 191, 36, ${0.32 + intensidad * 0.4})`;
+                context.lineWidth = (2.2 + intensidad * 1.8) * escala;
+                context.stroke();
+                context.restore();
+            }
+
+            if (Math.abs(spin) > 0.15) {
+                const dir = spin >= 0 ? 1 : -1;
+                const angBase = (ahora * 0.012 * dir * (0.8 + Math.abs(spin) * 0.6)) % (Math.PI * 2);
+                const alphaSpin = Math.min(0.82, 0.25 + Math.abs(spin) * 0.45);
+                context.save();
+                context.strokeStyle = `rgba(56, 189, 248, ${alphaSpin})`;
+                context.lineWidth = 2.1 * escala;
+                context.lineCap = 'round';
+                const rArc = ball.r + 3.6 * escala;
+                context.beginPath();
+                context.arc(ball.x, ball.y, rArc, angBase, angBase + Math.PI * 0.55);
+                context.stroke();
+                context.beginPath();
+                context.arc(ball.x, ball.y, rArc, angBase + Math.PI, angBase + Math.PI * 1.55);
+                context.stroke();
+                context.restore();
+            }
+
+            let fillBall = ball.color || '#f8fafc';
+            if (powerActive || powerCharge >= 0.95) {
+                fillBall = '#ff4d2e';
+            } else if (powerCharge > 0.55) {
+                fillBall = '#fb923c';
+            } else if (powerCharge > 0.18) {
+                fillBall = '#fde047';
+            }
+
             context.beginPath();
             context.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-            context.fillStyle = ball.color || '#f8fafc';
+            context.fillStyle = fillBall;
             context.fill();
             if (ball.ownerId) {
                 context.save();
@@ -734,9 +780,84 @@
             }
             context.beginPath();
             context.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-            context.strokeStyle = '#0f172a';
+            context.strokeStyle = conPower ? '#450a0a' : '#0f172a';
             context.lineWidth = 2 * escala;
             context.stroke();
+        }
+
+        function dibujarReglasEspecialesMundo(estado, escala, ahora) {
+            const rs = estado && estado.rs;
+            const parada = rs && rs.parada;
+            if (!parada) return;
+            const esRojo = parada.equipo === 'red';
+            const color = esRojo ? 'rgba(244, 63, 94, 0.78)' : 'rgba(56, 189, 248, 0.82)';
+            const fillColor = esRojo ? 'rgba(244, 63, 94, 0.08)' : 'rgba(56, 189, 248, 0.08)';
+            const dashOffset = -(ahora * 0.025) % 24;
+            context.save();
+            context.beginPath();
+            context.arc(parada.x, parada.y, Math.max(18, parada.r), 0, Math.PI * 2);
+            context.fillStyle = fillColor;
+            context.fill();
+            context.setLineDash([10 * escala, 8 * escala]);
+            context.lineDashOffset = dashOffset;
+            context.strokeStyle = color;
+            context.lineWidth = 2.6 * escala;
+            context.stroke();
+            context.setLineDash([]);
+            context.beginPath();
+            context.arc(parada.x, parada.y, 4 * escala, 0, Math.PI * 2);
+            context.fillStyle = color;
+            context.fill();
+            context.restore();
+        }
+
+        function dibujarBannerReglasEspeciales(estado) {
+            const rs = estado && estado.rs;
+            const banner = rs && rs.banner;
+            if (!banner || !banner.texto) return;
+            const edad = Number(banner.edadMs) || 0;
+            const duracion = 2400;
+            if (edad >= duracion) return;
+            const entrada = Math.min(1, edad / 180);
+            const salida = edad > duracion - 450 ? Math.max(0, (duracion - edad) / 450) : 1;
+            const alpha = Math.max(0, Math.min(entrada, salida));
+            if (alpha <= 0.02) return;
+
+            const texto = String(banner.texto).toUpperCase();
+            const parada = rs && rs.parada;
+            const accent = parada && parada.equipo === 'red'
+                ? '#f43f5e'
+                : (parada && parada.equipo === 'blue' ? '#38bdf8' : '#fbbf24');
+
+            context.save();
+            context.setTransform(1, 0, 0, 1, 0, 0);
+            context.globalAlpha = alpha;
+            const fontSize = Math.max(13, Math.min(18, Math.round(canvas.width * 0.015)));
+            context.font = `800 ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+            const textW = context.measureText(texto).width;
+            const padX = 18;
+            const boxW = textW + padX * 2 + 12;
+            const boxH = fontSize + 18;
+            const x = (canvas.width - boxW) * 0.5;
+            const y = Math.max(66, Math.round(canvas.height * 0.095));
+
+            trazarRectRedondeado(x, y, boxW, boxH, 10);
+            context.fillStyle = 'rgba(10, 14, 24, 0.84)';
+            context.fill();
+            context.strokeStyle = accent;
+            context.lineWidth = 1.6;
+            context.stroke();
+
+            context.beginPath();
+            context.arc(x + 14, y + boxH * 0.5, 4, 0, Math.PI * 2);
+            context.fillStyle = accent;
+            context.fill();
+
+            context.fillStyle = '#f8fafc';
+            context.textAlign = 'left';
+            context.textBaseline = 'middle';
+            context.fillText(texto, x + 26, y + boxH * 0.5 + 0.5);
+            context.restore();
         }
 
         function obtenerColorPower(power) {
@@ -1115,10 +1236,11 @@
             context.stroke();
             const texto = player.numero ? String(player.numero) : '';
             if (texto) {
-                const fpx = Math.round(player.r * 0.8);
+                const factorNum = texto.length > 2 ? 0.92 : 1.16;
+                const fpx = Math.round(player.r * factorNum);
                 if (fpx !== lastNumFontPx) {
                     lastNumFontPx = fpx;
-                    lastNumFontStr = `700 ${fpx}px "Press Start 2P", Arial, sans-serif`;
+                    lastNumFontStr = `800 ${fpx}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
                 }
                 context.font = lastNumFontStr;
                 context.textAlign = 'center';
@@ -1205,15 +1327,15 @@
                 context.lineWidth = 2 * escala;
                 context.stroke();
             }
-            const fpx = Math.round(13 * escala);
+            const fpx = Math.max(8, Math.round(10.5 * escala));
             if (fpx !== lastNameFontPx) {
                 lastNameFontPx = fpx;
-                lastNameFontStr = `700 ${fpx}px Arial, sans-serif`;
+                lastNameFontStr = `700 ${fpx}px "Plus Jakarta Sans", Arial, sans-serif`;
             }
             context.font = lastNameFontStr;
             context.textAlign = 'center';
             context.textBaseline = 'middle';
-            context.lineWidth = 3 * escala;
+            context.lineWidth = 2.4 * escala;
             let fill = player.esVos ? '#ffe600' : '#fff';
             let stroke = 'rgba(0, 0, 0, .75)';
             if (player.practica) {
@@ -1226,7 +1348,7 @@
                 }
             }
             const nombre = player.nombre || '';
-            const ny = player.y + player.r + 12 * escala;
+            const ny = player.y + player.r + 10 * escala;
             context.strokeStyle = stroke;
             context.strokeText(nombre, player.x, ny);
             context.fillStyle = fill;
@@ -1381,9 +1503,10 @@
                 }
             }
             dibujarCancha(estado, animado, !!(celebracion && celebracion.fase === 'GOL'), ahora);
+            const escala = escalaDe(estado);
+            dibujarReglasEspecialesMundo(estado, escala, ahora);
             if (animado) dibujarEstelas();
             dibujarPowerUps(estado, ahora);
-            const escala = escalaDe(estado);
             const players = estado.players;
             for (let i = 0; i < players.length; i += 1) {
                 dibujarJugador(players[i], escala, ahora);
@@ -1391,10 +1514,10 @@
             const extras = estado.extraBalls;
             if (extras && extras.length) {
                 for (let i = 0; i < extras.length; i += 1) {
-                    dibujarPelota(extras[i], escala);
+                    dibujarPelota(extras[i], escala, ahora);
                 }
             }
-            if (estado.ball) dibujarPelota(estado.ball, escala);
+            if (estado.ball) dibujarPelota(estado.ball, escala, ahora);
             if (opciones && opciones.camaraLenta && estado.ball && opciones.impactoLento > 0) {
                 dibujarOndaGolpeLento(estado.ball, escala, opciones.impactoLento);
             }
@@ -1403,6 +1526,9 @@
             if (aplicarTransform) context.restore();
             if (opciones && opciones.camaraLenta) {
                 dibujarEfectoCamaraLenta(opciones.impactoLento || 0);
+            }
+            if (!(celebracion && celebracion.fase === 'GOL')) {
+                dibujarBannerReglasEspeciales(estado);
             }
             // El festejo de gol va fijo en la pantalla (no se agranda con el zoom).
             if (celebracion) dibujarCelebracionGol(celebracion);

@@ -14,6 +14,7 @@
     const FisicaHbs = isNode ? require('../local/fisica-hbs.js') : global.FisicaHbs;
     const Puntuacion = isNode ? require('./puntuacion.js') : global.PuntuacionPartido;
     const Repeticion = isNode ? require('./repeticion.js') : global.RepeticionOnline;
+    const ReglasEspeciales = isNode ? require('./reglas-especiales.js') : global.ReglasEspecialesOnline;
 
     const MS_TICK = FisicaHaxball ? FisicaHaxball.constantes.MS_POR_TICK : (1000 / 60);
     const DURACION_GOL_MS = 1800;
@@ -90,6 +91,11 @@
                 cfg.tamano || '',
                 cfg.potenciadoresModo || '',
                 cfg.combinarPoderes ? 1 : 0,
+                cfg.tiroPotente ? 1 : 0,
+                cfg.tiroEfecto ? 1 : 0,
+                cfg.efectoIntensidad ?? 0.4,
+                cfg.potenciaFuerza ?? 1.85,
+                cfg.potenciaVelocidadCarga ?? 1,
                 JSON.stringify(cfg.potenciadoresActivos || [])
             ].join('|');
         }
@@ -170,6 +176,9 @@
                 i: f.lastPowerImpact ? [f.lastPowerImpact.id, round2(f.lastPowerImpact.x), round2(f.lastPowerImpact.y)] : null,
                 j: jOut
             };
+            if (partido.reglasEspeciales) {
+                foto.rs = partido.reglasEspeciales.obtenerEstadoCompacto();
+            }
             if (partido.fase === 'GOL' && partido.ultimoGol) {
                 foto.ug = [partido.ultimoGol.equipo, partido.ultimoGol.autor || '', partido.ultimoGol.enContra ? 1 : 0];
                 foto.g = partido.golTranscurridoMs;
@@ -279,6 +288,7 @@
                 overtimeMs: 0,
                 elapsedMs: 0,
                 fisica,
+                reglasEspeciales: ReglasEspeciales ? ReglasEspeciales.crearMotorReglasEspeciales(sala.mapa, sala.config) : null,
                 inputs,
                 puntuacion: esPractica || !Puntuacion ? null : Puntuacion.crearMotorPuntuacion(enCancha),
                 replayBuffer: [],
@@ -402,6 +412,7 @@
             partido.servingTeam = equipoSaca;
             f.kickoffTeam = equipoSaca;
             FisicaHaxball.reiniciarSaque(f);
+            if (partido.reglasEspeciales) partido.reglasEspeciales.limpiarTodoParaSaque();
             if (partido.puntuacion) partido.puntuacion.limpiarHistorialSaque();
             partido.replayBuffer = [];
             partido.ultimoToquePorJugador.clear();
@@ -502,7 +513,10 @@
             }
 
             f.restoMs = 0;
-            const { eventos } = FisicaHaxball.avanzar(f, MS_TICK, inputsObj);
+            const inputsFisica = partido.reglasEspeciales && partido.reglasEspeciales.prepararInputsParaFisica
+                ? partido.reglasEspeciales.prepararInputsParaFisica({ fisica: f, inputsObj, fase: partido.fase })
+                : inputsObj;
+            const { eventos } = FisicaHaxball.avanzar(f, MS_TICK, inputsFisica);
 
             if (partido.practica && partido.practicaResetTicks > 0) {
                 partido.practicaResetTicks -= 1;
@@ -524,54 +538,88 @@
                 }
             }
 
-            if (f.touchEvents && f.touchEvents.length > 0) {
-                const campo = f.field ? {
-                    left: f.field.left,
-                    right: f.field.right,
-                    goalTop: f.goalTop,
-                    goalBottom: f.goalBottom
-                } : null;
-                f.touchEvents.forEach(ev => {
-                    const autor = jugadoresSala.find(j => j.id === (ev.player && ev.player.id));
-                    if (!autor) return;
-                    if (partido.fase !== 'GOL') {
-                        partido.ultimoToquePorJugador.set(autor.id, {
+            const campoToques = f.field ? {
+                left: f.field.left,
+                right: f.field.right,
+                goalTop: f.goalTop,
+                goalBottom: f.goalBottom
+            } : null;
+            const procesarTouchEvent = ev => {
+                const autor = jugadoresSala.find(j => j.id === (ev.player && ev.player.id));
+                if (!autor) return;
+                if (partido.fase !== 'GOL') {
+                    partido.ultimoToquePorJugador.set(autor.id, {
+                        tick: partido.tick,
+                        fuePatada: !!ev.fuePatada,
+                        superTiro: !!ev.superTiro
+                    });
+                    if (ev.fuePatada) {
+                        partido.ultimaPatadaPorJugador.set(autor.id, {
                             tick: partido.tick,
-                            fuePatada: !!ev.fuePatada,
                             superTiro: !!ev.superTiro
                         });
-                        if (ev.fuePatada) {
-                            partido.ultimaPatadaPorJugador.set(autor.id, {
-                                tick: partido.tick,
-                                superTiro: !!ev.superTiro
-                            });
+                    }
+                }
+                if (partido.puntuacion) {
+                    partido.puntuacion.registrarToque(autor, partido.tick, {
+                        esPrimerToqueSaque: !!ev.esPrimerToque,
+                        superTiro: !!ev.superTiro
+                    });
+                    const notifs = partido.puntuacion.evaluarIntervencion({
+                        jugador: autor,
+                        tickActual: partido.tick,
+                        pelotaAntes: ev.pelotaAntes,
+                        pelotaDespues: ev.pelotaDespues,
+                        campo: campoToques,
+                        fuePatada: !!ev.fuePatada,
+                        superTiro: !!ev.superTiro,
+                        diferirTiro: true
+                    });
+                    let huboNotif = false;
+                    notifs.forEach(n => {
+                        if (n.tipo === 'atajada' || n.tipo === 'tiro') {
+                            callbacks.onEmitNotificacion(n);
+                            huboNotif = true;
+                        }
+                    });
+                    if (huboNotif) callbacks.onEmitEstadoSala();
+                }
+            };
+
+            const touchCountInicial = f.touchEvents ? f.touchEvents.length : 0;
+            if (touchCountInicial > 0) {
+                for (let idxT = 0; idxT < touchCountInicial; idxT += 1) {
+                    procesarTouchEvent(f.touchEvents[idxT]);
+                }
+            }
+
+            if (partido.reglasEspeciales) {
+                const resEsp = partido.reglasEspeciales.procesarTick({
+                    fisica: f,
+                    inputsObj,
+                    fase: partido.fase,
+                    practica: !!partido.practica,
+                    msTick: MS_TICK,
+                    tickActual: partido.tick
+                });
+                if (f.touchEvents && f.touchEvents.length > touchCountInicial) {
+                    for (let idxT = touchCountInicial; idxT < f.touchEvents.length; idxT += 1) {
+                        procesarTouchEvent(f.touchEvents[idxT]);
+                    }
+                }
+                if (resEsp && Array.isArray(resEsp.eventos)) {
+                    for (let idxEv = 0; idxEv < resEsp.eventos.length; idxEv += 1) {
+                        const evEsp = resEsp.eventos[idxEv];
+                        if (evEsp.tipo === 'powershot' || evEsp.tipo === 'patada') {
+                            callbacks.onEmitEvento({ tipo: 'patada' });
+                        } else if (evEsp.tipo === 'parada' || evEsp.tipo === 'offside' || evEsp.tipo === 'falta' || evEsp.tipo === 'penal') {
+                            callbacks.onEmitEvento({ tipo: 'saque' });
                         }
                     }
-                    if (partido.puntuacion) {
-                        partido.puntuacion.registrarToque(autor, partido.tick, {
-                            esPrimerToqueSaque: !!ev.esPrimerToque,
-                            superTiro: !!ev.superTiro
-                        });
-                        const notifs = partido.puntuacion.evaluarIntervencion({
-                            jugador: autor,
-                            tickActual: partido.tick,
-                            pelotaAntes: ev.pelotaAntes,
-                            pelotaDespues: ev.pelotaDespues,
-                            campo,
-                            fuePatada: !!ev.fuePatada,
-                            superTiro: !!ev.superTiro,
-                            diferirTiro: true
-                        });
-                        let huboNotif = false;
-                        notifs.forEach(n => {
-                            if (n.tipo === 'atajada' || n.tipo === 'tiro') {
-                                callbacks.onEmitNotificacion(n);
-                                huboNotif = true;
-                            }
-                        });
-                        if (huboNotif) callbacks.onEmitEstadoSala();
-                    }
-                });
+                }
+            }
+
+            if (f.touchEvents && f.touchEvents.length > 0) {
                 f.touchEvents.length = 0;
             }
 
@@ -826,6 +874,7 @@
                 sinSaques: true,
                 aleatorio
             });
+            partido.reglasEspeciales = ReglasEspeciales ? ReglasEspeciales.crearMotorReglasEspeciales(sala.mapa, sala.config) : null;
             partido.practicaResetTicks = 0;
             partido.servingTeam = kickoffTeam;
             partido.fase = 'PRACTICA';

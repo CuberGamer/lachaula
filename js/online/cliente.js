@@ -404,6 +404,11 @@
             input.placeholder = numeroAutomaticoPropio();
         }
         const yo = estado.sala && estado.sala.jugadores.find(j => j.id === estado.tuId);
+        const nombreLabel = $('lobbyDorsalNombre');
+        if (nombreLabel) {
+            const nombreTxt = (yo && yo.nombre) || ($('nombreJugador') && $('nombreJugador').value.trim()) || 'Jugador';
+            nombreLabel.textContent = nombreTxt;
+        }
         const clubesCfg = (estado.sala && estado.sala.config && estado.sala.config.clubes) || { red: 'boca', blue: 'river' };
         const equipoEfectivo = (yo && (yo.equipo === 'red' || yo.equipo === 'blue')) ? yo.equipo : 'red';
         const clubId = clubesCfg[equipoEfectivo] || 'boca';
@@ -494,6 +499,7 @@
 
     function puedeEditarAjusteLobby(ajuste, sala) {
         if (!sala) return false;
+        if (ajuste === 'tiroPotente' || ajuste === 'tiroEfecto') return true;
         const admin = soyAdmin();
         if (!admin) return false;
         const enPartidoReal = !!(sala.partido && !sala.partido.practica);
@@ -503,6 +509,38 @@
         return false;
     }
 
+    function obtenerAjustesTiroSala(cfg) {
+        if (window.ReglasEspecialesOnline && typeof window.ReglasEspecialesOnline.normalizarAjustesTiro === 'function') {
+            return window.ReglasEspecialesOnline.normalizarAjustesTiro(cfg);
+        }
+        const c = cfg || {};
+        const efectoIntensidad = Number.isFinite(Number(c.efectoIntensidad)) ? Number(c.efectoIntensidad) : 0.4;
+        const potenciaFuerza = Number.isFinite(Number(c.potenciaFuerza)) ? Number(c.potenciaFuerza) : 1.85;
+        const potenciaVelocidadCarga = Number.isFinite(Number(c.potenciaVelocidadCarga)) ? Number(c.potenciaVelocidadCarga) : 1;
+        const powerDelayTicks = Math.max(10, Math.round(24 / potenciaVelocidadCarga));
+        const powerThresholdTicks = Math.max(powerDelayTicks + 12, Math.round(60 / potenciaVelocidadCarga));
+        return {
+            efectoIntensidad,
+            potenciaFuerza,
+            potenciaVelocidadCarga,
+            powerDelayTicks,
+            powerThresholdTicks,
+            powerMaxTicks: Math.max(powerThresholdTicks + 12, Math.round(84 / potenciaVelocidadCarga))
+        };
+    }
+
+    function tiempoCargaPotenteSeg(velCarga) {
+        const aj = obtenerAjustesTiroSala({ potenciaVelocidadCarga: velCarga });
+        return aj.powerThresholdTicks / 60;
+    }
+
+    function tieneTiroPotenteActivo(sala) {
+        if (!sala) return false;
+        const mapa = sala.mapa || {};
+        const cfg = sala.config || {};
+        return !!(cfg.tiroPotente || (mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas.powerShot));
+    }
+
     function puedeAlternarLobby(toggle, sala) {
         if (!sala) return false;
         if (toggle === 'resumen') return true;
@@ -510,7 +548,499 @@
         return toggle === 'replays' || toggle === 'privacidad' || toggle === 'equipos';
     }
 
+    let lobbyShotPreviewState = null;
+
+    function detenerPreviewTiroLobby() {
+        if (lobbyShotPreviewState) {
+            if (lobbyShotPreviewState.rafId) cancelAnimationFrame(lobbyShotPreviewState.rafId);
+            if (lobbyShotPreviewState.timerEnviar) clearTimeout(lobbyShotPreviewState.timerEnviar);
+            lobbyShotPreviewState = null;
+        }
+    }
+
+    function dibujarCanchaMiniPreview(ctx, w, h, netBulge) {
+        // Césped con franjas sutiles
+        const stripes = 7;
+        const sw = w / stripes;
+        for (let i = 0; i < stripes; i += 1) {
+            ctx.fillStyle = i % 2 === 0 ? '#163c27' : '#1a462e';
+            ctx.fillRect(i * sw, 0, sw + 1, h);
+        }
+
+        // Líneas de campo
+        const padX = 12;
+        const padY = 10;
+        const fieldRight = w - 20;
+        ctx.strokeStyle = 'rgba(232, 245, 236, 0.32)';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(padX, padY, fieldRight - padX, h - padY * 2);
+
+        // Área derecha
+        const boxW = w * 0.22;
+        const boxH = h * 0.62;
+        const boxY = (h - boxH) * 0.5;
+        ctx.strokeRect(fieldRight - boxW, boxY, boxW, boxH);
+
+        // Semicírculo del área
+        ctx.beginPath();
+        ctx.arc(fieldRight - boxW, h * 0.5, h * 0.17, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.stroke();
+
+        // Arco y red derecha (con deformación en impacto)
+        const goalH = h * 0.44;
+        const goalTop = (h - goalH) * 0.5;
+        const goalBot = goalTop + goalH;
+        const goalDepth = 12;
+        const bulge = Math.max(0, netBulge || 0);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(fieldRight, goalTop);
+        ctx.lineTo(fieldRight + goalDepth, goalTop);
+        ctx.quadraticCurveTo(fieldRight + goalDepth + bulge * 8, h * 0.5, fieldRight + goalDepth, goalBot);
+        ctx.lineTo(fieldRight, goalBot);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(fieldRight, goalTop);
+        ctx.lineTo(fieldRight + goalDepth, goalTop);
+        ctx.quadraticCurveTo(fieldRight + goalDepth + bulge * 8, h * 0.5, fieldRight + goalDepth, goalBot);
+        ctx.lineTo(fieldRight, goalBot);
+        ctx.stroke();
+
+        // Postes
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(fieldRight, goalTop, 2.6, 0, Math.PI * 2);
+        ctx.arc(fieldRight, goalBot, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Viñeta sutil para look de video
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, w * 0.72);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(3, 8, 14, 0.34)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+
+        return { fieldRight, goalTop, goalBot };
+    }
+
+    function dibujarJugadorPreview(ctx, x, y, r, pateando) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y + 1.5, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#2563eb';
+        ctx.fill();
+        ctx.lineWidth = pateando ? 2.6 : 2;
+        ctx.strokeStyle = pateando ? '#ffffff' : '#0f172a';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 8px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('10', x, y + 0.5);
+        ctx.restore();
+    }
+
+    function simularCurvaCombaPreview(w, h, intensidad) {
+        const startX = w * 0.21;
+        const startY = h * 0.68;
+        const fieldRight = w - 20;
+        const pts = [{ x: startX, y: startY }];
+        let vx = 4.65;
+        let vy = -1.65;
+        let spin = 1.05 * intensidad;
+        let x = startX;
+        let y = startY;
+        const steps = 66;
+        for (let i = 0; i < steps; i += 1) {
+            const speed = Math.hypot(vx, vy);
+            if (speed > 0.35) {
+                const perpX = -vy / speed;
+                const perpY = vx / speed;
+                const fuerza = spin * Math.min(speed, 7.5) * 0.0255;
+                const nVx = vx + perpX * fuerza;
+                const nVy = vy + perpY * fuerza;
+                const nSpd = Math.hypot(nVx, nVy) || 1;
+                vx = (nVx / nSpd) * speed;
+                vy = (nVy / nSpd) * speed;
+                spin *= 0.986;
+            }
+            x += vx * 0.62;
+            y += vy * 0.62;
+            vx *= 0.991;
+            vy *= 0.991;
+            if (y < 14) { y = 14; vy = Math.abs(vy) * 0.5; }
+            if (y > h - 14) { y = h - 14; vy = -Math.abs(vy) * 0.5; }
+            if (x >= fieldRight + 6) {
+                pts.push({ x: fieldRight + 6, y });
+                break;
+            }
+            pts.push({ x, y });
+        }
+        return pts;
+    }
+
+    function iniciarPreviewTiroLobby(state) {
+        const canvas = state.canvas;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        let tInicio = performance.now();
+
+        function frame(now) {
+            if (lobbyShotPreviewState !== state || !canvas.isConnected) return;
+            const rect = canvas.getBoundingClientRect();
+            const w = Math.max(180, Math.round(rect.width || 240));
+            const h = Math.max(84, Math.round(rect.height || 110));
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+                canvas.width = Math.round(w * dpr);
+                canvas.height = Math.round(h * dpr);
+            }
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            const elapsed = (now - tInicio) / 1000;
+
+            if (state.tipo === 'tiroEfecto') {
+                const intensidad = state.params.efectoIntensidad;
+                const preSec = 0.34;
+                const flightSec = 1.48;
+                const holdSec = 0.48;
+                const totalSec = preSec + flightSec + holdSec;
+                const t = elapsed % totalSec;
+                const pts = simularCurvaCombaPreview(w, h, intensidad);
+                const startPt = pts[0];
+                const lastPt = pts[pts.length - 1];
+
+                const enArco = lastPt.x >= w - 21 && lastPt.y > h * 0.28 && lastPt.y < h * 0.72;
+                let netBulge = 0;
+                if (t > preSec + flightSec * 0.82 && enArco) {
+                    const kt = (t - (preSec + flightSec * 0.82)) / (flightSec * 0.18 + holdSec);
+                    netBulge = Math.sin(Math.min(1, kt) * Math.PI) * 0.9;
+                }
+
+                dibujarCanchaMiniPreview(ctx, w, h, netBulge);
+
+                // Línea recta punteada de referencia ("sin efecto")
+                ctx.save();
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(startPt.x, startPt.y);
+                ctx.lineTo(startPt.x + (w * 0.62), startPt.y - (w * 0.62) * (1.65 / 4.65));
+                ctx.stroke();
+
+                // Guía suave de la trayectoria curva completa (reacciona al instante al mover el slider)
+                ctx.setLineDash([]);
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+                ctx.stroke();
+                ctx.restore();
+
+                // Jugador entrando en ángulo para dar rosca
+                const pRatio = Math.min(1, t / preSec);
+                const px = startPt.x - 16 - (1 - pRatio) * 14;
+                const py = startPt.y + 8 + (1 - pRatio) * 16;
+                const pateando = t >= preSec - 0.06 && t <= preSec + 0.16;
+
+                // Flecha sutil de ángulo de efecto antes del impacto
+                if (t < preSec + 0.22) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.62)';
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(px + 2, py - 10);
+                    ctx.lineTo(px + 2, py - 21);
+                    ctx.moveTo(px - 2, py - 17);
+                    ctx.lineTo(px + 2, py - 21);
+                    ctx.lineTo(px + 6, py - 17);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                dibujarJugadorPreview(ctx, px, py, 9.5, pateando);
+
+                // Posición actual de la pelota y estela curva
+                let bx = startPt.x;
+                let by = startPt.y;
+                let idxActual = 0;
+                if (t >= preSec) {
+                    const fProg = Math.min(1, (t - preSec) / flightSec);
+                    const eased = 1 - Math.pow(1 - fProg, 1.32);
+                    const fIdx = eased * (pts.length - 1);
+                    idxActual = Math.floor(fIdx);
+                    const frac = fIdx - idxActual;
+                    const p0 = pts[idxActual];
+                    const p1 = pts[Math.min(pts.length - 1, idxActual + 1)];
+                    bx = p0.x + (p1.x - p0.x) * frac;
+                    by = p0.y + (p1.y - p0.y) * frac;
+
+                    // Onda de impacto al patear
+                    if (fProg < 0.22) {
+                        const rImp = 7 + (fProg / 0.22) * 16;
+                        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - fProg / 0.22) * 0.7})`;
+                        ctx.lineWidth = 1.8;
+                        ctx.beginPath();
+                        ctx.arc(startPt.x, startPt.y, rImp, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+
+                    // Estela luminosa curva
+                    if (idxActual >= 1) {
+                        const grad = ctx.createLinearGradient(startPt.x, startPt.y, bx, by);
+                        grad.addColorStop(0, 'rgba(56, 189, 248, 0.05)');
+                        grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
+                        grad.addColorStop(1, 'rgba(232, 121, 249, 0.92)');
+                        ctx.strokeStyle = grad;
+                        ctx.lineWidth = 3.2;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0].x, pts[0].y);
+                        for (let i = 1; i <= idxActual; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+                        ctx.lineTo(bx, by);
+                        ctx.stroke();
+                    }
+                }
+
+                // Halo giratorio de spin alrededor de la pelota
+                if (t >= preSec && t < preSec + flightSec) {
+                    const angSpin = elapsed * (7 + intensidad * 7);
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 8.8, angSpin, angSpin + Math.PI * 1.15);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Pelota
+                ctx.beginPath();
+                ctx.arc(bx, by, 5.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // Barra de progreso tipo video en la parte inferior
+                const barProg = t / totalSec;
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                ctx.fillRect(0, h - 3, w, 3);
+                const barGrad = ctx.createLinearGradient(0, 0, w, 0);
+                barGrad.addColorStop(0, '#38bdf8');
+                barGrad.addColorStop(1, '#e879f9');
+                ctx.fillStyle = barGrad;
+                ctx.fillRect(0, h - 3, w * barProg, 3);
+            } else {
+                // Vista previa animada de Tiro Potente (PowerShot):
+                // incluye el tramo inicial sin potencia (dead-zone), luego carga progresiva y disparo al soltar.
+                const fuerza = state.params.potenciaFuerza;
+                const velCarga = state.params.potenciaVelocidadCarga;
+                const ajPrev = obtenerAjustesTiroSala({ potenciaVelocidadCarga: velCarga });
+                const delaySec = ajPrev.powerDelayTicks / 60;
+                const rampSec = Math.max(0.2, (ajPrev.powerThresholdTicks - ajPrev.powerDelayTicks) / 60);
+                const preSec = 0.24;
+                const readySec = 0.14;
+                const flightSec = Math.max(0.24, Math.min(0.88, 0.56 / (fuerza / 1.85)));
+                const holdSec = 0.46;
+                const totalSec = preSec + delaySec + rampSec + readySec + flightSec + holdSec;
+                const t = elapsed % totalSec;
+
+                const startX = w * 0.24;
+                const startY = h * 0.52;
+                const targetX = w - 15;
+                const pX = startX - 16;
+
+                let chargeRatio = 0;
+                let phase = 'pre';
+                let flightProg = 0;
+                let netBulge = 0;
+
+                if (t < preSec) {
+                    phase = 'pre';
+                } else if (t < preSec + delaySec) {
+                    phase = 'delay';
+                    chargeRatio = 0;
+                } else if (t < preSec + delaySec + rampSec) {
+                    phase = 'charge';
+                    chargeRatio = (t - (preSec + delaySec)) / rampSec;
+                } else if (t < preSec + delaySec + rampSec + readySec) {
+                    phase = 'ready';
+                    chargeRatio = 1;
+                } else if (t < preSec + delaySec + rampSec + readySec + flightSec) {
+                    phase = 'flight';
+                    flightProg = (t - (preSec + delaySec + rampSec + readySec)) / flightSec;
+                } else {
+                    phase = 'hold';
+                    flightProg = 1;
+                    const ht = (t - (preSec + delaySec + rampSec + readySec + flightSec)) / holdSec;
+                    netBulge = Math.sin(Math.min(1, ht * 1.45) * Math.PI) * (0.65 + (fuerza - 1.25) * 0.8);
+                }
+
+                dibujarCanchaMiniPreview(ctx, w, h, netBulge);
+
+                // Jugador sosteniendo patada (primero sin potencia, luego cargando)
+                const pxDraw = phase === 'pre' ? pX - (1 - t / preSec) * 14 : pX;
+                dibujarJugadorPreview(ctx, pxDraw, startY, 9.5, phase === 'delay' || phase === 'charge' || phase === 'ready');
+
+                // Posición y apariencia de la pelota
+                let bx = startX;
+                let by = startY;
+                if (phase === 'flight' || phase === 'hold') {
+                    const eased = 1 - Math.pow(1 - flightProg, 1.15);
+                    bx = startX + (targetX - startX) * eased;
+                }
+
+                // Tramo inicial sin potencia: la pelota no toma ninguna potencia todavía
+                if (phase === 'delay') {
+                    ctx.save();
+                    const pillW = 64;
+                    const pillH = 14;
+                    const pillX = pxDraw - pillW * 0.5 + 8;
+                    const pillY = startY + 15;
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+                    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+                    ctx.font = '800 6.5px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('SIN POTENCIA', pillX + pillW * 0.5, pillY + pillH * 0.52);
+                    ctx.restore();
+                }
+
+                // Anillo de carga progresivo en tiempo real (solo después de pasar el tramo sin potencia)
+                if (phase === 'charge' || phase === 'ready') {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 12.5, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = chargeRatio >= 1 ? '#ff5722' : '#fbbf24';
+                    ctx.lineWidth = 2.8;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 12.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+                    ctx.stroke();
+
+                    // Indicador de carga activa
+                    const pillW = 54;
+                    const pillH = 14;
+                    const pillX = pxDraw - pillW * 0.5 + 8;
+                    const pillY = startY + 15;
+                    ctx.fillStyle = chargeRatio >= 1 ? 'rgba(255, 87, 34, 0.88)' : 'rgba(15, 23, 42, 0.78)';
+                    ctx.strokeStyle = chargeRatio >= 1 ? '#fed7aa' : 'rgba(251, 191, 36, 0.65)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '800 7px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(chargeRatio >= 1 ? '¡LISTO!' : 'CARGANDO', pillX + pillW * 0.5, pillY + pillH * 0.52);
+                    ctx.restore();
+                }
+
+                // Onda expansiva y estela de fuego proporcional a la potencia
+                if (phase === 'flight' || phase === 'hold') {
+                    const tailLen = Math.min(bx - startX, 34 + (fuerza - 1.25) * 42);
+                    if (phase === 'flight' && flightProg < 0.35) {
+                        const rWave = 8 + (flightProg / 0.35) * (16 + fuerza * 5);
+                        ctx.strokeStyle = `rgba(251, 146, 60, ${(1 - flightProg / 0.35) * 0.85})`;
+                        ctx.lineWidth = 2.2;
+                        ctx.beginPath();
+                        ctx.arc(startX, startY, rWave, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                    if (phase === 'flight' && tailLen > 3) {
+                        const tailGrad = ctx.createLinearGradient(bx - tailLen, by, bx, by);
+                        tailGrad.addColorStop(0, 'rgba(236, 72, 153, 0)');
+                        tailGrad.addColorStop(0.5, 'rgba(255, 87, 34, 0.65)');
+                        tailGrad.addColorStop(1, 'rgba(254, 240, 138, 0.96)');
+                        ctx.strokeStyle = tailGrad;
+                        ctx.lineWidth = 3.5 + (fuerza - 1.25) * 2.2;
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(bx - tailLen, by);
+                        ctx.lineTo(bx, by);
+                        ctx.stroke();
+                    }
+                }
+
+                // Color de pelota según carga / potencia activa
+                let ballColor = '#ffffff';
+                let glowColor = null;
+                if (phase === 'charge') {
+                    ballColor = chargeRatio > 0.65 ? '#fb923c' : '#fde68a';
+                    glowColor = 'rgba(251, 191, 36, 0.45)';
+                } else if (phase === 'ready' || phase === 'flight') {
+                    ballColor = '#ff5722';
+                    glowColor = 'rgba(255, 87, 34, 0.72)';
+                }
+
+                if (glowColor) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 9.5, 0, Math.PI * 2);
+                    ctx.fillStyle = glowColor;
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                ctx.beginPath();
+                ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
+                ctx.fillStyle = ballColor;
+                ctx.fill();
+                ctx.lineWidth = 1.4;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // Barra de progreso tipo video
+                const barProg = t / totalSec;
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                ctx.fillRect(0, h - 3, w, 3);
+                const barGrad = ctx.createLinearGradient(0, 0, w, 0);
+                barGrad.addColorStop(0, '#fbbf24');
+                barGrad.addColorStop(1, '#f43f5e');
+                ctx.fillStyle = barGrad;
+                ctx.fillRect(0, h - 3, w * barProg, 3);
+            }
+
+            ctx.restore();
+            state.rafId = requestAnimationFrame(frame);
+        }
+
+        state.rafId = requestAnimationFrame(frame);
+    }
+
     function cerrarPickerLobbyMd() {
+        detenerPreviewTiroLobby();
         lobbyMdAjusteActivo = null;
         const card = $('lobbyMatchdayCard');
         const home = $('lobbyMdHome');
@@ -538,10 +1068,55 @@
         }
 
         const cfg = sala.config || {};
+        const mapa = sala.mapa || {};
         const ajuste = lobbyMdAjusteActivo;
+        const admin = soyAdmin();
+        const enPartidoReal = !!(sala.partido && !sala.partido.practica);
+        const puedeModificar = admin && !enPartidoReal;
+
         card.dataset.view = 'picker';
         home.hidden = true;
         picker.hidden = false;
+
+        // Si es tiroPotente o tiroEfecto y ya está montado, actualizar controles sin reiniciar el video de vista previa
+        if ((ajuste === 'tiroPotente' || ajuste === 'tiroEfecto') &&
+            lobbyShotPreviewState &&
+            lobbyShotPreviewState.tipo === ajuste &&
+            lobbyShotPreviewState.canvas &&
+            lobbyShotPreviewState.canvas.isConnected) {
+            const aj = obtenerAjustesTiroSala(cfg);
+            const esPower = ajuste === 'tiroPotente';
+            const incluidoEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas[esPower ? 'powerShot' : 'comba']);
+            const activo = incluidoEstadio || !!(esPower ? cfg.tiroPotente : cfg.tiroEfecto);
+            const st = lobbyShotPreviewState;
+            if (st.toggleBtn) {
+                st.toggleBtn.disabled = !puedeModificar || incluidoEstadio;
+                st.toggleBtn.classList.toggle('lobby-md-pu-combine--on', activo);
+                st.toggleBtn.setAttribute('aria-pressed', String(activo));
+                if (st.toggleK) st.toggleK.textContent = incluidoEstadio ? 'Incluido en estadio' : 'Activar en sala';
+                if (st.toggleV) st.toggleV.textContent = incluidoEstadio ? 'Estadio' : (activo ? 'Activado' : 'Off');
+            }
+            if (st.sliders) {
+                st.sliders.forEach(item => {
+                    item.input.disabled = !puedeModificar;
+                    if (document.activeElement !== item.input) {
+                        const val = aj[item.key];
+                        item.input.value = String(val);
+                        st.params[item.key] = val;
+                        item.valEl.textContent = item.format(val);
+                    }
+                });
+            }
+            if (st.metricEl) {
+                st.metricEl.textContent = esPower
+                    ? `${st.params.potenciaFuerza.toFixed(2)}× · ${tiempoCargaPotenteSeg(st.params.potenciaVelocidadCarga).toFixed(2)}s`
+                    : `${Math.round(st.params.efectoIntensidad * 100)}%`;
+            }
+            return;
+        }
+
+        detenerPreviewTiroLobby();
+        if (hintEl) hintEl.hidden = false;
         optionsEl.textContent = '';
 
         let titulo = '';
@@ -691,6 +1266,178 @@
                 accion('sala:config', { combinarPoderes: !estado.sala.config.combinarPoderes });
             });
             optionsEl.appendChild(btnComb);
+            return;
+        }
+
+        if (ajuste === 'tiroEfecto' || ajuste === 'tiroPotente') {
+            const esPower = ajuste === 'tiroPotente';
+            const aj = obtenerAjustesTiroSala(cfg);
+            const incluidoEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas[esPower ? 'powerShot' : 'comba']);
+            const activo = incluidoEstadio || !!(esPower ? cfg.tiroPotente : cfg.tiroEfecto);
+
+            if (titleEl) titleEl.textContent = esPower ? 'Tiro potente (PowerShot)' : 'Tiro con efecto (Comba)';
+            if (scopeEl) { scopeEl.textContent = 'Sala'; scopeEl.dataset.scope = 'room'; }
+            if (hintEl) { hintEl.textContent = ''; hintEl.hidden = true; }
+            optionsEl.dataset.layout = 'shot';
+
+            const previewWrap = crearElemento('div', 'lobby-md-shot-preview');
+            previewWrap.dataset.testid = esPower ? 'preview-tiro-potente' : 'preview-tiro-efecto';
+            const canvas = document.createElement('canvas');
+            canvas.className = 'lobby-md-shot-preview__canvas';
+            previewWrap.appendChild(canvas);
+
+            const hud = crearElemento('div', 'lobby-md-shot-preview__hud');
+            const tag = crearElemento('span', 'lobby-md-shot-preview__tag');
+            tag.appendChild(crearElemento('span', 'lobby-md-shot-preview__dot'));
+            tag.appendChild(document.createTextNode('Vista previa'));
+            const metricEl = crearElemento(
+                'span',
+                'lobby-md-shot-preview__metric',
+                esPower
+                    ? `${aj.potenciaFuerza.toFixed(2)}× · ${tiempoCargaPotenteSeg(aj.potenciaVelocidadCarga).toFixed(2)}s`
+                    : `${Math.round(aj.efectoIntensidad * 100)}%`
+            );
+            hud.appendChild(tag);
+            hud.appendChild(metricEl);
+            previewWrap.appendChild(hud);
+            optionsEl.appendChild(previewWrap);
+
+            const toggleBtn = crearElemento('button', `lobby-md-pu-combine${activo ? ' lobby-md-pu-combine--on' : ''}`);
+            toggleBtn.type = 'button';
+            toggleBtn.disabled = !puedeModificar || incluidoEstadio;
+            toggleBtn.dataset.testid = esPower ? 'lobby-shot-toggle-potente' : 'lobby-shot-toggle-efecto';
+            toggleBtn.setAttribute('aria-pressed', String(activo));
+            const toggleK = crearElemento('span', 'lobby-md-pu-combine__k', incluidoEstadio ? 'Incluido en estadio' : 'Activar en sala');
+            const toggleV = crearElemento('strong', 'lobby-md-pu-combine__v', incluidoEstadio ? 'Estadio' : (activo ? 'Activado' : 'Off'));
+            toggleBtn.appendChild(toggleK);
+            toggleBtn.appendChild(toggleV);
+            toggleBtn.addEventListener('click', () => {
+                if (!estado.sala || !soyAdmin() || (estado.sala.partido && !estado.sala.partido.practica) || incluidoEstadio) return;
+                if (esPower) {
+                    accion('sala:config', { tiroPotente: !estado.sala.config.tiroPotente });
+                } else {
+                    accion('sala:config', { tiroEfecto: !estado.sala.config.tiroEfecto });
+                }
+            });
+            optionsEl.appendChild(toggleBtn);
+
+            const state = {
+                tipo: ajuste,
+                canvas,
+                metricEl,
+                toggleBtn,
+                toggleK,
+                toggleV,
+                params: {
+                    efectoIntensidad: aj.efectoIntensidad,
+                    potenciaFuerza: aj.potenciaFuerza,
+                    potenciaVelocidadCarga: aj.potenciaVelocidadCarga
+                },
+                sliders: [],
+                rafId: 0,
+                timerEnviar: 0
+            };
+
+            const enviarAjustes = (inmediato = false) => {
+                if (!estado.sala || !soyAdmin() || (estado.sala.partido && !estado.sala.partido.practica)) return;
+                clearTimeout(state.timerEnviar);
+                const payload = esPower
+                    ? {
+                        potenciaFuerza: state.params.potenciaFuerza,
+                        potenciaVelocidadCarga: state.params.potenciaVelocidadCarga
+                    }
+                    : {
+                        efectoIntensidad: state.params.efectoIntensidad
+                    };
+                if (inmediato) {
+                    accion('sala:config', payload);
+                } else {
+                    state.timerEnviar = setTimeout(() => {
+                        accion('sala:config', payload);
+                    }, 110);
+                }
+            };
+
+            const agregarSlider = ({ key, label, min, max, step, cyan, testid, format }) => {
+                const wrap = crearElemento('div', 'lobby-md-slider-card');
+                const head = crearElemento('div', 'lobby-md-slider-card__head');
+                head.appendChild(crearElemento('span', 'lobby-md-slider-card__label', label));
+                const valEl = crearElemento('strong', 'lobby-md-slider-card__val', format(state.params[key]));
+                head.appendChild(valEl);
+                wrap.appendChild(head);
+
+                const input = document.createElement('input');
+                input.type = 'range';
+                input.className = `lobby-md-slider${cyan ? ' lobby-md-slider--cyan' : ''}`;
+                input.min = String(min);
+                input.max = String(max);
+                input.step = String(step);
+                input.value = String(state.params[key]);
+                input.disabled = !puedeModificar;
+                input.dataset.testid = testid;
+                input.setAttribute('aria-label', label);
+
+                input.addEventListener('input', () => {
+                    const v = Math.round(Number(input.value) * 100) / 100;
+                    state.params[key] = v;
+                    valEl.textContent = format(v);
+                    metricEl.textContent = esPower
+                        ? `${state.params.potenciaFuerza.toFixed(2)}× · ${tiempoCargaPotenteSeg(state.params.potenciaVelocidadCarga).toFixed(2)}s`
+                        : `${Math.round(state.params.efectoIntensidad * 100)}%`;
+                    enviarAjustes(false);
+                });
+                input.addEventListener('change', () => {
+                    const v = Math.round(Number(input.value) * 100) / 100;
+                    state.params[key] = v;
+                    valEl.textContent = format(v);
+                    enviarAjustes(true);
+                });
+
+                wrap.appendChild(input);
+                optionsEl.appendChild(wrap);
+                state.sliders.push({ key, input, valEl, format });
+            };
+
+            if (esPower) {
+                agregarSlider({
+                    key: 'potenciaFuerza',
+                    label: 'Potencia del disparo',
+                    min: 1.25,
+                    max: 2.6,
+                    step: 0.05,
+                    cyan: false,
+                    testid: 'slider-potencia-fuerza',
+                    format: (v) => `${v.toFixed(2)}×`
+                });
+                agregarSlider({
+                    key: 'potenciaVelocidadCarga',
+                    label: 'Velocidad de carga',
+                    min: 0.5,
+                    max: 2.0,
+                    step: 0.05,
+                    cyan: false,
+                    testid: 'slider-potencia-velocidad',
+                    format: (v) => `${tiempoCargaPotenteSeg(v).toFixed(2)} s (${v.toFixed(2)}×)`
+                });
+            } else {
+                agregarSlider({
+                    key: 'efectoIntensidad',
+                    label: 'Intensidad del efecto',
+                    min: 0.4,
+                    max: 2.0,
+                    step: 0.05,
+                    cyan: true,
+                    testid: 'slider-efecto-intensidad',
+                    format: (v) => {
+                        const pct = Math.round(v * 100);
+                        const txt = pct < 75 ? 'Suave' : (pct <= 125 ? 'Normal' : (pct <= 165 ? 'Fuerte' : 'Extrema'));
+                        return `${pct}% · ${txt}`;
+                    }
+                });
+            }
+
+            lobbyShotPreviewState = state;
+            iniciarPreviewTiroLobby(state);
         }
     }
 
@@ -757,11 +1504,33 @@
                 return {
                     titulo: 'Visibilidad de la sala',
                     scope: 'Sala',
-                    desc: 'En modo Privada se oculta de la lista pública y genera una contraseña fácil automática.',
+                    desc: 'En modo Privada la sala sigue apareciendo en la lista con candado y exige contraseña (podés editarla abajo).',
                     meta: admin
                         ? (sala && sala.privada ? 'Sala privada activa · Clic para volver a Pública.' : 'Sala pública · Clic para hacerla Privada.')
                         : 'Solo el admin cambia la visibilidad.'
                 };
+            case 'tiroPotente': {
+                const incluidoEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas.powerShot);
+                const activo = incluidoEstadio || !!cfg.tiroPotente;
+                const aj = obtenerAjustesTiroSala(cfg);
+                return {
+                    titulo: 'Tiro potente (PowerShot)',
+                    scope: 'Sala',
+                    desc: 'Mantené apretada la patada pegado a la pelota para cargarla; configurá potencia, velocidad de carga y mirá la vista previa.',
+                    meta: `${incluidoEstadio ? 'Estadio' : (activo ? 'Activado' : 'Off')} · ${aj.potenciaFuerza.toFixed(2)}× · ${tiempoCargaPotenteSeg(aj.potenciaVelocidadCarga).toFixed(2)}s · Clic para abrir.`
+                };
+            }
+            case 'tiroEfecto': {
+                const incluidoEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas.comba);
+                const activo = incluidoEstadio || !!cfg.tiroEfecto;
+                const aj = obtenerAjustesTiroSala(cfg);
+                return {
+                    titulo: 'Tiro con efecto (Comba)',
+                    scope: 'Sala',
+                    desc: 'Pateá moviéndote en ángulo para darle rosca a la pelota; ajustá la intensidad del efecto y mirá la vista previa.',
+                    meta: `${incluidoEstadio ? 'Estadio' : (activo ? 'Activado' : 'Off')} · Efecto ${Math.round(aj.efectoIntensidad * 100)}% · Clic para abrir.`
+                };
+            }
             case 'equipos':
                 return {
                     titulo: 'Armado de equipos',
@@ -928,18 +1697,53 @@
             $('lobbyCfgPrivacidad').dataset.state = privada ? 'locked' : 'open';
         }
 
+        const ajTiro = obtenerAjustesTiroSala(cfg);
+        const powerEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas.powerShot);
+        const powerOn = powerEstadio || !!cfg.tiroPotente;
+        if ($('lobbyReglaTiroPotente')) {
+            $('lobbyReglaTiroPotente').textContent = powerEstadio
+                ? `Estadio · ${ajTiro.potenciaFuerza.toFixed(1)}×`
+                : (powerOn ? `On · ${ajTiro.potenciaFuerza.toFixed(1)}×` : 'Off');
+        }
+        if ($('lobbyCfgTiroPotente')) {
+            $('lobbyCfgTiroPotente').dataset.state = powerOn ? 'on' : 'off';
+        }
+
+        const efectoEstadio = !!(mapa.esEstadioEspecial && mapa.mecanicas && mapa.mecanicas.comba);
+        const efectoOn = efectoEstadio || !!cfg.tiroEfecto;
+        if ($('lobbyReglaTiroEfecto')) {
+            const pctEfecto = Math.round(ajTiro.efectoIntensidad * 100);
+            $('lobbyReglaTiroEfecto').textContent = efectoEstadio
+                ? `Estadio · ${pctEfecto}%`
+                : (efectoOn ? `On · ${pctEfecto}%` : 'Off');
+        }
+        if ($('lobbyCfgTiroEfecto')) {
+            $('lobbyCfgTiroEfecto').dataset.state = efectoOn ? 'on' : 'off';
+        }
+
         const passRow = $('lobbyClavePrivadaRow');
+        const passInput = $('lobbyClavePrivadaInput');
         const passVal = $('lobbyClavePrivadaValor');
         const passBtn = $('lobbyBtnCopiarClave');
-        if (passRow && passVal) {
+        if (passRow) {
             if (privada) {
                 passRow.hidden = false;
                 if (admin) {
                     const clave = sala.clave || '';
-                    passVal.textContent = clave || 'Sin clave';
+                    if (passInput) {
+                        passInput.hidden = false;
+                        if (document.activeElement !== passInput) {
+                            passInput.value = clave;
+                        }
+                    }
+                    if (passVal) passVal.hidden = true;
                     if (passBtn) passBtn.hidden = !clave;
                 } else {
-                    passVal.textContent = sala.conClave ? 'Con clave' : 'Solo link';
+                    if (passInput) passInput.hidden = true;
+                    if (passVal) {
+                        passVal.hidden = false;
+                        passVal.textContent = sala.conClave ? 'Con clave' : 'Privada';
+                    }
                     if (passBtn) passBtn.hidden = true;
                 }
             } else {
@@ -1439,10 +2243,21 @@
             } else {
                 tdNombre.textContent = sala.nombre;
             }
+            const tdMapa = crearElemento('td');
+            if (sala.mapaBadge) {
+                const wrapMapa = crearElemento('span', 'online-sala-mapa-wrap');
+                wrapMapa.append(
+                    document.createTextNode(sala.mapa),
+                    crearElemento('span', 'online-sala-badge', sala.mapaBadge)
+                );
+                tdMapa.appendChild(wrapMapa);
+            } else {
+                tdMapa.textContent = sala.mapa;
+            }
             fila.append(
                 tdNombre,
                 crearElemento('td', '', sala.sinLimite ? `${sala.jugadores}/∞` : `${sala.jugadores}/${sala.maxJugadores}`),
-                crearElemento('td', '', sala.mapa),
+                tdMapa,
                 crearElemento('td', sala.enJuego ? 'online-estado--juego' : '', sala.enJuego ? 'Jugando' : 'Esperando')
             );
             const celdaBoton = crearElemento('td');
@@ -1617,6 +2432,8 @@
         estado.recomendacionesDescartadas.clear();
         estado.recIndice = 0;
         clearTimeout(estado.slotAnimTimeout);
+        clearTimeout(recAutoHideTimer);
+        recAutoHideTimer = 0;
         if ($('chatRecomendacion')) $('chatRecomendacion').hidden = true;
         estado.enGameover = false;
         limpiarReplay();
@@ -1629,6 +2446,8 @@
         if (conexionEl && conexionEl.parentElement !== document.body) {
             document.body.insertBefore(conexionEl, document.body.firstChild);
         }
+        const dlgSalir = $('dialogoSalirSala');
+        if (dlgSalir && dlgSalir.open) dlgSalir.close('cancelar');
         cerrarMenuFormacion();
         cerrarMenuAccionTactica();
         abrirModalEstadios(false);
@@ -1657,8 +2476,34 @@
         volverALista();
     }
 
-    $('salirSala').addEventListener('click', salirDeSalaActual);
-    if ($('panelBtnSalir')) $('panelBtnSalir').addEventListener('click', salirDeSalaActual);
+    function confirmarSalirDeSala() {
+        if (!estado.salaId) return;
+        const dialogo = $('dialogoSalirSala');
+        if (!dialogo || typeof dialogo.showModal !== 'function') {
+            salirDeSalaActual();
+            return;
+        }
+        if (dialogo.open) return;
+        const msg = $('salirSalaMensaje');
+        if (msg) {
+            const nombreSala = (estado.sala && estado.sala.nombre) ? estado.sala.nombre : 'esta sala';
+            const enPartidoReal = !!(estado.sala && estado.sala.partido && !estado.sala.partido.practica);
+            msg.textContent = enPartidoReal
+                ? `Hay un partido en curso en "${nombreSala}". ¿Seguro que querés salir?`
+                : `¿Seguro que querés salir de "${nombreSala}"?`;
+        }
+        soltarTeclas();
+        dialogo.returnValue = 'cancelar';
+        dialogo.showModal();
+        dialogo.addEventListener('close', () => {
+            if (dialogo.returnValue === 'salir') {
+                salirDeSalaActual();
+            }
+        }, { once: true });
+    }
+
+    $('salirSala').addEventListener('click', confirmarSalirDeSala);
+    if ($('panelBtnSalir')) $('panelBtnSalir').addEventListener('click', confirmarSalirDeSala);
 
     window.addEventListener('pagehide', () => {
         if (estado.salaId) socket.emit('sala:salir', {});
@@ -1666,15 +2511,17 @@
 
     socket.on('sala:expulsado', ({ motivo }) => volverALista(motivo || 'Saliste de la sala.'));
 
-    $('copiarLink').addEventListener('click', async () => {
-        const link = `${window.location.origin}${window.location.pathname}?sala=${estado.salaId}`;
-        try {
-            await navigator.clipboard.writeText(link);
-            mostrarAviso($('avisoSala'), '¡Link copiado! Pasáselo a tus amigos.');
-        } catch {
-            mostrarAviso($('avisoSala'), `Link de la sala: ${link}`, 10000);
-        }
-    });
+    if ($('copiarLink')) {
+        $('copiarLink').addEventListener('click', async () => {
+            const link = `${window.location.origin}${window.location.pathname}?sala=${estado.salaId}`;
+            try {
+                await navigator.clipboard.writeText(link);
+                mostrarAviso($('avisoSala'), '¡Link copiado! Pasáselo a tus amigos.');
+            } catch {
+                mostrarAviso($('avisoSala'), `Link de la sala: ${link}`, 10000);
+            }
+        });
+    }
 
     if ($('lobbyBtnEstadio')) {
         $('lobbyBtnEstadio').addEventListener('click', () => abrirModalEstadios(true));
@@ -1709,6 +2556,10 @@
                 } else {
                     accion('sala:config', { privada: false, clave: '' });
                 }
+            } else if (toggle === 'tiroPotente') {
+                accion('sala:config', { tiroPotente: !estado.sala.config.tiroPotente });
+            } else if (toggle === 'tiroEfecto') {
+                accion('sala:config', { tiroEfecto: !estado.sala.config.tiroEfecto });
             }
         });
     });
@@ -1719,18 +2570,52 @@
             accion('sala:config', { equiposBloqueados: !estado.sala.config.equiposBloqueados });
         });
     }
+    if ($('lobbyClavePrivadaInput')) {
+        let timerClavePrivada = 0;
+        const guardarClavePrivada = (valorBruto, restaurarSiVacio = false) => {
+            if (!estado.sala || !soyAdmin() || !estado.sala.privada) return;
+            const limpia = String(valorBruto || '').trim().slice(0, 20);
+            if (!limpia) {
+                if (restaurarSiVacio) {
+                    $('lobbyClavePrivadaInput').value = estado.sala.clave || '';
+                }
+                return;
+            }
+            if (limpia === (estado.sala.clave || '')) return;
+            accion('sala:config', { privada: true, clave: limpia });
+        };
+        $('lobbyClavePrivadaInput').addEventListener('input', (e) => {
+            clearTimeout(timerClavePrivada);
+            const val = e.target.value;
+            timerClavePrivada = setTimeout(() => guardarClavePrivada(val, false), 340);
+        });
+        $('lobbyClavePrivadaInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(timerClavePrivada);
+                guardarClavePrivada(e.target.value, true);
+                e.target.blur();
+            }
+        });
+        $('lobbyClavePrivadaInput').addEventListener('blur', (e) => {
+            clearTimeout(timerClavePrivada);
+            guardarClavePrivada(e.target.value, true);
+        });
+    }
     if ($('lobbyBtnCopiarClave')) {
         let timerCopiarClave = 0;
         $('lobbyBtnCopiarClave').addEventListener('click', async () => {
-            if (!estado.sala || !estado.sala.clave) return;
+            const inputVal = $('lobbyClavePrivadaInput') ? $('lobbyClavePrivadaInput').value.trim() : '';
+            const clave = inputVal || (estado.sala && estado.sala.clave) || '';
+            if (!clave) return;
             const btn = $('lobbyBtnCopiarClave');
             try {
-                await navigator.clipboard.writeText(estado.sala.clave);
+                await navigator.clipboard.writeText(clave);
                 btn.textContent = '✓ Copiado';
                 clearTimeout(timerCopiarClave);
                 timerCopiarClave = setTimeout(() => { btn.textContent = 'Copiar'; }, 1600);
             } catch {
-                mostrarAviso($('avisoSala'), `Clave de la sala: ${estado.sala.clave}`, 5000);
+                mostrarAviso($('avisoSala'), `Clave de la sala: ${clave}`, 5000);
             }
         });
     }
@@ -1790,6 +2675,7 @@
         const visibles = obtenerRecomendacionesVisibles(estado.sala);
         estado.recIndice = Math.max(0, visibles.length - 1);
         renderizarRecomendacionChat(estado.sala);
+        programarOcultarRecomendacionChat(4200);
     });
 
     function dimensionesCanvasViewport(mapa) {
@@ -2251,7 +3137,8 @@
         const identidad = crearElemento('div', 'jst-identidad');
         const nombreRow = crearElemento('div', 'jst-nombre-row');
         const lideres = (sala && sala.lideres) || {};
-        const esLiderTip = !!(equipo && lideres[equipo] === jugador.id);
+        const soloAdminTip = !!(sala && sala.config && sala.config.equiposBloqueados);
+        const esLiderTip = !!(equipo && !soloAdminTip && lideres[equipo] === jugador.id);
         if (jugador.admin) {
             const icoAdm = crearElemento('span', 'tactica-token__rol tactica-token__rol--admin');
             icoAdm.title = 'Administrador';
@@ -2941,7 +3828,7 @@
                 : (cantidad > 0 ? `Elegir formación básica (${cantidad} jugadores)` : 'Sumá jugadores al equipo');
 
             if (btnLock) {
-                const esLiderEq = !!(yo && lideres[equipo] === yo.id);
+                const esLiderEq = !!(!bloqueado && yo && lideres[equipo] === yo.id);
                 const estaBloqEq = !!bloqueoFormacionEquipo[equipo];
                 const puedeAlternar = (esLiderEq || admin) && cantidad > 0;
                 const mostrarSoloLectura = !puedeAlternar && estaBloqEq && cantidad > 0;
@@ -3059,47 +3946,6 @@
             }
         });
 
-        const boxSolicitar = $('tacticaSolicitarEquipos');
-        const btnSolRojo = $('btnSolicitarRojo');
-        const btnSolAzul = $('btnSolicitarAzul');
-        if (boxSolicitar) {
-            const enBanco = !!(yo && !miEquipo);
-            const solRed = enBanco && Array.isArray(solicitudes.red) && solicitudes.red.includes(yo.id);
-            const solBlue = enBanco && Array.isArray(solicitudes.blue) && solicitudes.blue.includes(yo.id);
-            const llenoRed = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && rojos.length >= sala.maxPorEquipo);
-            const llenoBlue = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && azules.length >= sala.maxPorEquipo);
-            const bloqRed = !!(bloqueado || bloqueoFormacionEquipo.red || llenoRed);
-            const bloqBlue = !!(bloqueado || bloqueoFormacionEquipo.blue || llenoBlue);
-            const mostrarSolRed = enBanco && ((!admin && bloqRed) || solRed);
-            const mostrarSolBlue = enBanco && ((!admin && bloqBlue) || solBlue);
-
-            boxSolicitar.hidden = !(mostrarSolRed || mostrarSolBlue);
-            if (btnSolRojo) {
-                btnSolRojo.hidden = !mostrarSolRed;
-                if (mostrarSolRed) {
-                    btnSolRojo.classList.toggle('tactica-solicitar-btn--activo', solRed);
-                    btnSolRojo.textContent = '';
-                    btnSolRojo.append(
-                        crearSvgIcono(solRed ? 'check' : 'solicitar', { className: 'ui-svg', size: 12 }),
-                        crearElemento('span', '', solRed ? `Pedido ${nombreCortoRojo}` : `Pedir ${nombreCortoRojo}`)
-                    );
-                    btnSolRojo.title = solRed ? `Cancelar solicitud a ${clubRed.nombre}` : `Solicitar unirse a ${clubRed.nombre}`;
-                }
-            }
-            if (btnSolAzul) {
-                btnSolAzul.hidden = !mostrarSolBlue;
-                if (mostrarSolBlue) {
-                    btnSolAzul.classList.toggle('tactica-solicitar-btn--activo', solBlue);
-                    btnSolAzul.textContent = '';
-                    btnSolAzul.append(
-                        crearSvgIcono(solBlue ? 'check' : 'solicitar', { className: 'ui-svg', size: 12 }),
-                        crearElemento('span', '', solBlue ? `Pedido ${nombreCortoAzul}` : `Pedir ${nombreCortoAzul}`)
-                    );
-                    btnSolAzul.title = solBlue ? `Cancelar solicitud a ${clubBlue.nombre}` : `Solicitar unirse a ${clubBlue.nombre}`;
-                }
-            }
-        }
-
         const mostrarPuntosEnFichas = !sala.partido && !!puntuacion && Array.isArray(puntuacion.jugadores) && puntuacion.jugadores.length > 0;
         if (sala.partido) {
             detenerAnimacionPuntosFormacion();
@@ -3114,7 +3960,7 @@
                 const puedeArrastrar = !pendLider && !!(yo && Formacion && typeof Formacion.puedeMoverEnTactica === 'function'
                     ? Formacion.puedeMoverEnTactica({ actor: yo, objetivo: jugador, destinoEquipo: equipo, sala }).ok
                     : ((jugador.id === estado.tuId) || (miEquipo === equipo) || admin));
-                const esLider = lideres[equipo] === jugador.id;
+                const esLider = !bloqueado && lideres[equipo] === jugador.id;
                 const esBloqueado = !!jugador.bloqueadoTactica;
                 const esLiderElegible = !!(pendLider && equipo === pendLider.equipoOrigen && yo && jugador.id !== yo.id);
                 const esClickeable = esLiderElegible;
@@ -3253,7 +4099,6 @@
         if (btnVolver) btnVolver.hidden = !(tacticaActiva && tieneReplays);
         if (btnVerRep) {
             btnVerRep.hidden = !(tacticaActiva && tieneReplays);
-            if (tieneReplays) btnVerRep.textContent = `▶ Ver repeticiones (${total})`;
         }
     }
 
@@ -3287,7 +4132,7 @@
                 item.addEventListener('pointermove', evento => posicionarStatsTooltip(evento.clientX, evento.clientY));
                 item.addEventListener('pointerleave', () => ocultarStatsJugador());
                 const lideresLista = sala.lideres || {};
-                const esLiderLista = !!(equipo && lideresLista[equipo] === jugador.id);
+                const esLiderLista = !!(equipo && !(sala.config && sala.config.equiposBloqueados) && lideresLista[equipo] === jugador.id);
                 const etiquetaAvatar = jugador.avatar ? `[${jugador.avatar}] ` : '';
                 const nombre = crearElemento('span', 'online-jugador__nombre');
                 if (jugador.admin) {
@@ -3381,12 +4226,22 @@
     function dibujarTamanosJugadores(sala, admin, enPartido) {
         const cont = $('tamanosJugadores');
         if (!cont) return;
-        const lista = sala.tamanos || (window.ClubesLaChaula ? window.ClubesLaChaula.TAMANOS_JUGADORES : []);
-        const actual = sala.config.tamano || '5v5';
+        const mapaMostradoId = (!admin && estado.mapaPreviewLocalId) ? estado.mapaPreviewLocalId : sala.config.mapaId;
+        const mapaMostrado = mapaPorId(mapaMostradoId) || sala.mapa;
+        const esHbsActual = !!(mapaMostrado && mapaMostrado.hbs);
+        const baseLista = sala.tamanos || (window.ClubesLaChaula ? window.ClubesLaChaula.TAMANOS_JUGADORES : []);
+        const lista = esHbsActual
+            ? [{ id: 'original', etiqueta: 'Original', nombre: 'Original', metros: 'Tamaño original del mapa' }, ...baseLista]
+            : baseLista;
+        const actual = sala.config.tamano || (esHbsActual ? 'original' : '5v5');
         cont.textContent = '';
         lista.forEach(t => {
             const btn = crearElemento('button', 'tamano-pill', t.etiqueta);
             btn.type = 'button';
+            if (t.id === 'original') {
+                btn.classList.add('tamano-pill--original');
+                btn.dataset.testid = 'tamano-original';
+            }
             const activo = t.id === actual;
             btn.classList.toggle('tamano-pill--activo', activo);
             btn.setAttribute('aria-pressed', String(activo));
@@ -3435,7 +4290,7 @@
         const esHbs = !!(sala.mapa && sala.mapa.hbs);
         const esClub = esEstadioDeClub(sala.config.mapaId);
 
-        $('infoNoAdmin').hidden = admin;
+        if ($('infoNoAdmin')) $('infoNoAdmin').hidden = true;
         llenarSelect($('cfgTiempo'), sala.tiempos.map(minutos => [minutos, `${minutos} min`]));
         llenarSelect($('cfgGoles'), sala.golesValidos.map(goles => [goles, goles ? `${goles}` : 'Sin límite']));
         llenarSelect($('cfgModo'), (sala.modos || []).map(modo => [modo.id, modo.nombre]));
@@ -3546,8 +4401,13 @@
 
         $('nombreMapa').textContent = mapa ? mapa.name : '—';
         if ($('categoriaMapa')) {
-            const tamObj = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '5v5');
-            const sufijoTam = tamObj ? ` · ${tamObj.nombre}${tamObj.metros ? ` (${tamObj.metros})` : ''}` : '';
+            let sufijoTam = '';
+            if (sala.config.tamano === 'original' && mapa && mapa.hbs) {
+                sufijoTam = ' · Original (escala real)';
+            } else {
+                const tamObj = window.ClubesLaChaula && window.ClubesLaChaula.obtenerTamanoJugadores(sala.config.tamano || '5v5');
+                sufijoTam = tamObj ? ` · ${tamObj.nombre}${tamObj.metros ? ` (${tamObj.metros})` : ''}` : '';
+            }
             if (mapa && mapa.club) $('categoriaMapa').textContent = `${mapa.club} · Estadio de club${sufijoTam}`;
             else if (mapa && mapa.hbs) $('categoriaMapa').textContent = `${mapa.category || 'HaxBall'} · HaxBall .hbs${sufijoTam}`;
             else $('categoriaMapa').textContent = `Cancha del catálogo${sufijoTam}`;
@@ -3725,6 +4585,7 @@
 
     const ORDEN_CATEGORIAS = [
         'Todos',
+        'RS / Futsal Pro',
         'Originales',
         'Futsal',
         'Classic / Big',
@@ -3766,7 +4627,10 @@
         const cont = $('filtrosMapa');
         if (!cont) return;
         const disponibles = new Set(['Todos']);
-        estado.mapas.forEach(m => disponibles.add(grupoCategoria(m)));
+        estado.mapas.forEach(m => {
+            disponibles.add(grupoCategoria(m));
+            if (m && m.esEstadioEspecial) disponibles.add('RS / Futsal Pro');
+        });
         if (!disponibles.has(estado.categoriaFiltro)) estado.categoriaFiltro = 'Todos';
 
         cont.textContent = '';
@@ -3793,7 +4657,10 @@
         contenedor.querySelectorAll('.online-miniatura').forEach(boton => {
             const cat = boton.dataset.categoria;
             const nombre = boton.dataset.nombre || '';
-            const coincideCat = estado.categoriaFiltro === 'Todos' || cat === estado.categoriaFiltro;
+            const coincideCat = estado.categoriaFiltro === 'Todos'
+                || (estado.categoriaFiltro === 'RS / Futsal Pro'
+                    ? boton.dataset.especial === '1'
+                    : cat === estado.categoriaFiltro);
             const coincideTexto = !q || nombre.includes(q);
             const mostrar = coincideCat && coincideTexto;
             boton.hidden = !mostrar;
@@ -3869,6 +4736,21 @@
         return src;
     }
 
+    let recAutoHideTimer = 0;
+
+    function programarOcultarRecomendacionChat(ms = 4200) {
+        clearTimeout(recAutoHideTimer);
+        recAutoHideTimer = setTimeout(() => {
+            recAutoHideTimer = 0;
+            if (!estado.sala) return;
+            const visibles = obtenerRecomendacionesVisibles(estado.sala);
+            visibles.forEach(r => {
+                if (r && r.id) estado.recomendacionesDescartadas.add(r.id);
+            });
+            renderizarRecomendacionChat(estado.sala);
+        }, ms);
+    }
+
     function obtenerRecomendacionesVisibles(sala = estado.sala) {
         const lista = sala && Array.isArray(sala.recomendaciones) ? sala.recomendaciones : [];
         return lista.filter(r => r && r.id && !estado.recomendacionesDescartadas.has(r.id));
@@ -3888,6 +4770,8 @@
 
         const visibles = obtenerRecomendacionesVisibles(sala);
         if (!visibles.length) {
+            clearTimeout(recAutoHideTimer);
+            recAutoHideTimer = 0;
             estado.recIndice = 0;
             card.hidden = true;
             if (window.ChatEstadoOnline) {
@@ -3956,11 +4840,23 @@
             const cat = grupoCategoria(mapa);
             const boton = crearElemento('button', 'online-miniatura');
             boton.type = 'button';
+            const badgeMecanicas = mapa.mecanicas && mapa.mecanicas.badge ? mapa.mecanicas.badge : '';
+            const formatoMecanicas = mapa.mecanicas && mapa.mecanicas.formato ? mapa.mecanicas.formato : '';
+            const listaReglas = mapa.mecanicas ? [
+                mapa.mecanicas.realSoccer ? 'Laterales, Córner y Saque de arco' : null,
+                mapa.mecanicas.offside ? 'Offside' : null,
+                mapa.mecanicas.faltas ? 'Faltas y Penal' : null,
+                mapa.mecanicas.powerShot ? 'PowerShot' : null,
+                mapa.mecanicas.comba ? 'Comba' : null
+            ].filter(Boolean).join(' · ') : '';
             boton.dataset.mapa = mapa.id;
             boton.dataset.categoria = cat;
-            boton.dataset.nombre = `${mapa.name} ${mapa.category || ''}`.toLowerCase();
+            boton.dataset.especial = mapa.esEstadioEspecial ? '1' : '0';
+            boton.dataset.nombre = `${mapa.name} ${mapa.category || ''} ${badgeMecanicas} ${formatoMecanicas} ${listaReglas}`.toLowerCase();
             boton.setAttribute('role', 'option');
-            boton.title = mapa.hbs ? `${mapa.name} (${mapa.category || 'HaxBall'})` : mapa.name;
+            boton.title = listaReglas
+                ? `${mapa.name} (${formatoMecanicas}) — ${listaReglas}`
+                : (mapa.hbs ? `${mapa.name} (${mapa.category || 'HaxBall'})` : mapa.name);
             const img = crearElemento('img');
             img.alt = '';
             img.decoding = 'async';
@@ -3975,6 +4871,9 @@
             }
 
             boton.append(img, crearElemento('span', '', mapa.name));
+            if (mapa.esEstadioEspecial && badgeMecanicas) {
+                boton.append(crearElemento('span', 'online-miniatura__badge', badgeMecanicas));
+            }
             boton.addEventListener('click', () => elegirMapa(mapa.id));
             frag.appendChild(boton);
         }
@@ -4074,6 +4973,17 @@
                 const visibles = obtenerRecomendacionesVisibles(estado.sala);
                 estado.recIndice = Math.max(0, visibles.length - 1);
                 renderizarRecomendacionChat(estado.sala);
+                programarOcultarRecomendacionChat(4200);
+            }
+        });
+    }
+    if ($('chatRecomendacion')) {
+        $('chatRecomendacion').addEventListener('pointerenter', () => {
+            clearTimeout(recAutoHideTimer);
+        });
+        $('chatRecomendacion').addEventListener('pointerleave', () => {
+            if (estado.sala && obtenerRecomendacionesVisibles(estado.sala).length) {
+                programarOcultarRecomendacionChat(2000);
             }
         });
     }
@@ -4108,6 +5018,8 @@
     }
     if ($('chatRecCerrar')) {
         $('chatRecCerrar').addEventListener('click', () => {
+            clearTimeout(recAutoHideTimer);
+            recAutoHideTimer = 0;
             if (estado.sala) {
                 const visibles = obtenerRecomendacionesVisibles(estado.sala);
                 const rec = visibles[estado.recIndice];
@@ -4591,12 +5503,12 @@
             return;
         }
 
-        lista.hidden = false;
         if (!goles.length) {
-            lista.classList.add('lobby-matchup-goles--vacio');
-            lista.appendChild(crearElemento('span', 'lobby-matchup-goles__vacio', enPartidoReal ? 'Sin goles en este partido' : 'Sin goles en el historial'));
+            lista.hidden = true;
+            lista.classList.remove('lobby-matchup-goles--vacio');
             return;
         }
+        lista.hidden = false;
 
         lista.classList.remove('lobby-matchup-goles--vacio');
         const enPartido = !!(sala && sala.partido);
@@ -6099,7 +7011,8 @@
         const yo = sala ? datosJugadoresMap.get(estado.tuId) : null;
         const enMiPractica = estoyParticipandoEnPractica(sala);
         if (yo && (yo.equipo || enMiPractica)) {
-            prediccion.reconciliar(foto, sala.mapa, equiposJugadoresMap, estado.tuId, estado.bits);
+            const bitsPred = tieneTiroPotenteActivo(sala) ? (estado.bits & ~16) : estado.bits;
+            prediccion.reconciliar(foto, sala.mapa, equiposJugadoresMap, estado.tuId, bitsPred);
         } else {
             prediccion.reiniciar();
         }
@@ -6172,8 +7085,18 @@
         if (foto.p) return 'PAUSA';
         if (foto.f === 'REPETICION') return 'REPLAY';
         if (foto.pr) return 'PRÁCTICA';
-        if (foto.f === 'SAQUE') return `SAQUE ${sinTildesMayus(nombreEquipoSala(foto.s))}`;
         if (foto.f === 'GOL') return '¡GOL!';
+        if (foto.rs && foto.rs[3]) {
+            const tipoParada = foto.rs[3];
+            const eq = foto.rs[4] ? sinTildesMayus(nombreEquipoSala(foto.rs[4])) : '';
+            if (tipoParada === 'LATERAL') return eq ? `LATERAL · ${eq}` : 'LATERAL';
+            if (tipoParada === 'CORNER') return eq ? `CÓRNER · ${eq}` : 'CÓRNER';
+            if (tipoParada === 'SAQUE_ARCO') return eq ? `SAQUE DE ARCO · ${eq}` : 'SAQUE DE ARCO';
+            if (tipoParada === 'OFFSIDE') return 'OFFSIDE';
+            if (tipoParada === 'TIRO_LIBRE') return eq ? `TIRO LIBRE · ${eq}` : 'TIRO LIBRE';
+            if (tipoParada === 'PENAL') return '¡PENAL!';
+        }
+        if (foto.f === 'SAQUE') return `SAQUE ${sinTildesMayus(nombreEquipoSala(foto.s))}`;
         if (foto.f === 'TIEMPO_EXTRA' || foto.x) return 'TIEMPO EXTRA';
         return 'EN VIVO';
     }
@@ -6343,9 +7266,27 @@
 
         const pelotaPredicha = prediccionActual && prediccionActual.pelota;
         const colorPelota = (sala.mapa && sala.mapa.ballPhysics && sala.mapa.ballPhysics.color) || null;
-        base.ball = pelotaPredicha
-            ? { x: pelotaPredicha.x, y: pelotaPredicha.y, r: foto.b[2], color: colorPelota }
-            : { x: foto.b[0], y: foto.b[1], r: foto.b[2], color: colorPelota };
+        const rsRaw = Array.isArray(foto.rs) ? foto.rs : null;
+        const powerCharge = rsRaw ? (Number(rsRaw[0]) || 0) : 0;
+        const powerActive = rsRaw ? !!rsRaw[1] : false;
+        const spin = rsRaw ? (Number(rsRaw[2]) || 0) : 0;
+        const usarPelotaAutoritativa = !!(rsRaw && (powerCharge > 0 || powerActive || Math.abs(spin) > 0.04 || rsRaw[3] || (estado.bits & 16)));
+        base.ball = (pelotaPredicha && !usarPelotaAutoritativa)
+            ? { x: pelotaPredicha.x, y: pelotaPredicha.y, r: foto.b[2], color: colorPelota, powerCharge, powerActive, spin }
+            : { x: foto.b[0], y: foto.b[1], r: foto.b[2], color: colorPelota, powerCharge, powerActive, spin };
+        base.rs = rsRaw ? {
+            parada: rsRaw[3] ? {
+                tipo: rsRaw[3],
+                equipo: rsRaw[4] || null,
+                x: Number(rsRaw[5]) || 0,
+                y: Number(rsRaw[6]) || 0,
+                r: Number(rsRaw[7]) || 0
+            } : null,
+            banner: rsRaw[8] ? {
+                texto: String(rsRaw[8]),
+                edadMs: Number(rsRaw[9]) || 0
+            } : null
+        } : null;
 
         const extrasPred = prediccionActual && Array.isArray(prediccionActual.extraBalls) ? prediccionActual.extraBalls : null;
         if (extrasPred) {
@@ -6606,7 +7547,8 @@
         }
 
         // Tu jugador avanza acá mismo, al instante; cada medio segundo se manda un "ancla".
-        if (prediccion.avanzar(delta, estado.bits, !ultima || !!ultima.p) && ultima) mandarTeclas();
+        const bitsPred = tieneTiroPotenteActivo(estado.sala) ? (estado.bits & ~16) : estado.bits;
+        if (prediccion.avanzar(delta, bitsPred, !ultima || !!ultima.p) && ultima) mandarTeclas();
         // Jugando se dibuja la cancha predicha (todo en el presente) con los datos de la
         // última foto; mirando, la foto interpolada.
         const prediccionActual = ultima ? prediccion.estadoActual(delta, estado.extrapolacion) : null;
@@ -6927,7 +7869,7 @@
     }
 
     window.addEventListener('keydown', evento => {
-        if (!estado.salaId || $('dialogoClave').open || $('dialogoImportarHbs').open || ($('dialogoClubes') && $('dialogoClubes').open)) return;
+        if (!estado.salaId || $('dialogoClave').open || ($('dialogoSalirSala') && $('dialogoSalirSala').open) || $('dialogoImportarHbs').open || ($('dialogoClubes') && $('dialogoClubes').open)) return;
         const enTexto = escribiendo(evento.target);
         if (evento.code === 'Escape') {
             if (enTexto) {

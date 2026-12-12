@@ -9,6 +9,7 @@ const FisicaHaxball = require('./js/local/fisica-haxball.js');
 const FisicaHbs = require('./js/local/fisica-hbs.js');
 const Clubes = require('./js/online/clubes.js');
 const Formacion = require('./js/online/formacion.js');
+const ReglasEspeciales = require('./js/online/reglas-especiales.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -33,7 +34,17 @@ const MODOS_VALIDOS = [
     { id: 'normal', nombre: 'Normal' },
     { id: 'futsal', nombre: 'Futsal' }
 ];
+const TAMANO_ORIGINAL = {
+    id: 'original',
+    etiqueta: 'Original',
+    nombre: 'Original',
+    metros: 'Escala real',
+    factor: 1,
+    factorX: 1,
+    factorGoal: 1
+};
 const TAMANOS_VALIDOS = [
+    TAMANO_ORIGINAL,
     ...Clubes.TAMANOS_JUGADORES,
     { id: 'chica', nombre: 'Chica', factor: 0.82 },
     { id: 'normal', nombre: 'Normal', factor: 1 },
@@ -188,17 +199,41 @@ function cargarCatalogoHbs() {
 }
 
 const CATALOGO_HBS = cargarCatalogoHbs();
+const ESTADIOS_ESPECIALES = ReglasEspeciales.construirEstadiosEspeciales(FisicaHbs);
+
+function esMapaHbsId(mapaId, room = null) {
+    if (!mapaId) return false;
+    if (ESTADIOS_ESPECIALES.some(m => m.id === mapaId)) return true;
+    if (CATALOGO_HBS.some(m => m.id === mapaId)) return true;
+    if (room && Array.isArray(room.mapasCustom)) {
+        return room.mapasCustom.some(m => m.id === mapaId && !!m.hbs);
+    }
+    return false;
+}
 
 function construirMapa(mapaId, modo = 'normal', tamano = '5v5', room = null) {
-    const tamanoObj = TAMANOS_VALIDOS.find(t => t.id === tamano) || Clubes.obtenerTamanoJugadores('5v5');
     const custom = room && Array.isArray(room.mapasCustom)
         ? room.mapasCustom.find(m => m.id === mapaId)
         : null;
-    if (custom) return custom.hbs ? FisicaHbs.escalarMapaHbs(custom, tamanoObj) : custom;
+    if (custom) {
+        const tamObjHbs = TAMANOS_VALIDOS.find(t => t.id === tamano) || TAMANO_ORIGINAL;
+        return custom.hbs ? FisicaHbs.escalarMapaHbs(custom, tamObjHbs) : custom;
+    }
+
+    const especial = ESTADIOS_ESPECIALES.find(m => m.id === mapaId);
+    if (especial) {
+        const tamObjEsp = TAMANOS_VALIDOS.find(t => t.id === tamano) || TAMANO_ORIGINAL;
+        return FisicaHbs.escalarMapaHbs(especial, tamObjEsp);
+    }
 
     const hbsMapa = CATALOGO_HBS.find(m => m.id === mapaId);
-    if (hbsMapa) return FisicaHbs.escalarMapaHbs(hbsMapa, tamanoObj);
+    if (hbsMapa) {
+        const tamObjHbs = TAMANOS_VALIDOS.find(t => t.id === tamano) || TAMANO_ORIGINAL;
+        return FisicaHbs.escalarMapaHbs(hbsMapa, tamObjHbs);
+    }
 
+    const tamanoObj = (tamano && tamano !== 'original' && TAMANOS_VALIDOS.find(t => t.id === tamano))
+        || Clubes.obtenerTamanoJugadores('5v5');
     const clubEstadio = ESTADIOS_CLUBES.find(m => m.id === mapaId);
     const base = clubEstadio || MAPAS_BASE.find(m => m.id === mapaId) || ESTADIOS_CLUBES[0];
     const dims = Clubes.calcularDimensionesMapa(base, tamanoObj);
@@ -230,7 +265,10 @@ function construirMapa(mapaId, modo = 'normal', tamano = '5v5', room = null) {
     return normalizado;
 }
 
-const MAPAS_PREVIEW = MAPAS_BASE.map(m => construirMapa(m.id, 'normal', '5v5'));
+const MAPAS_PREVIEW = [
+    ...ESTADIOS_ESPECIALES.map(m => construirMapa(m.id, 'normal', 'original')),
+    ...MAPAS_BASE.map(m => construirMapa(m.id, 'normal', '5v5'))
+];
 const ESTADIOS_CLUBES_PREVIEW = ESTADIOS_CLUBES.map(m => construirMapa(m.id, 'normal', '5v5'));
 
 // ========================= //
@@ -323,6 +361,9 @@ function limpiarAvatar(valor) {
 
 function resumenSalaLista(room) {
     const sinLimite = room.maxJugadores === 0;
+    const mecanicasActivas = ReglasEspeciales && typeof ReglasEspeciales.obtenerMecanicasEstadio === 'function'
+        ? ReglasEspeciales.obtenerMecanicasEstadio(room.mapa, room.config)
+        : (room.mapa && room.mapa.mecanicas);
     return {
         id: room.id,
         nombre: room.nombre,
@@ -332,13 +373,13 @@ function resumenSalaLista(room) {
         jugadores: room.jugadores.length,
         maxJugadores: sinLimite ? 999 : room.maxJugadores,
         mapa: room.mapa.name,
+        mapaBadge: (mecanicasActivas && mecanicasActivas.badge) || null,
         enJuego: !!room.partido
     };
 }
 
 function listaSalasPublica() {
     return Array.from(rooms.values())
-        .filter(room => !room.privada)
         .map(resumenSalaLista);
 }
 
@@ -606,6 +647,11 @@ io.on('connection', (socket) => {
             potenciadoresModo: 'aleatorio',
             potenciadoresActivos: [...POTENCIADORES_VALIDOS],
             combinarPoderes: false,
+            tiroPotente: false,
+            tiroEfecto: false,
+            efectoIntensidad: 0.4,
+            potenciaFuerza: 1.85,
+            potenciaVelocidadCarga: 1,
             equiposBloqueados: false,
             modoFormacionBeta: true,
             replaysActivos: true,
@@ -621,7 +667,7 @@ io.on('connection', (socket) => {
             nombre: nombreSala,
             hostId: playerId,
             clave,
-            privada: !!data.privada,
+            privada: !!data.privada || !!clave,
             maxJugadores,
             jugadores: [jugador],
             lideres: { red: playerId, blue: null },
@@ -1121,9 +1167,21 @@ io.on('connection', (socket) => {
         }
         if (data.privada !== undefined) {
             room.privada = !!data.privada;
+            if (!room.privada && typeof data.clave !== 'string') {
+                room.clave = '';
+            }
         }
         if (typeof data.clave === 'string') {
-            room.clave = data.clave.trim().slice(0, 20);
+            const nuevaClave = data.clave.trim().slice(0, 20);
+            if (room.privada) {
+                if (nuevaClave) room.clave = nuevaClave;
+            } else {
+                room.clave = nuevaClave;
+                if (nuevaClave) room.privada = true;
+            }
+        }
+        if (room.privada && !room.clave) {
+            room.clave = String(1000 + Math.floor(Math.random() * 9000));
         }
         if (data.clubes && typeof data.clubes === 'object') {
             if (!room.config.clubes) room.config.clubes = { red: 'boca', blue: 'river' };
@@ -1136,8 +1194,10 @@ io.on('connection', (socket) => {
         }
         const puedeCambiarMapa = !room.partido || !!room.partido.practica;
         if (puedeCambiarMapa) {
+            const mapaAnteriorId = room.config.mapaId;
             const mapaValido = data.mapaId && (
                 ESTADIOS_CLUBES.some(m => m.id === data.mapaId) ||
+                ESTADIOS_ESPECIALES.some(m => m.id === data.mapaId) ||
                 MAPAS_BASE.some(m => m.id === data.mapaId) ||
                 CATALOGO_HBS.some(m => m.id === data.mapaId) ||
                 (room.mapasCustom && room.mapasCustom.some(m => m.id === data.mapaId))
@@ -1145,9 +1205,22 @@ io.on('connection', (socket) => {
             if (mapaValido) {
                 room.config.mapaId = data.mapaId;
                 room.recomendaciones = (room.recomendaciones || []).filter(r => r.mapaId !== data.mapaId);
+                if (data.mapaId !== mapaAnteriorId && !data.tamano) {
+                    if (esMapaHbsId(data.mapaId, room)) {
+                        room.config.tamano = 'original';
+                    } else if (room.config.tamano === 'original') {
+                        room.config.tamano = '5v5';
+                    }
+                }
             }
             if (data.modo && MODOS_VALIDOS.some(m => m.id === data.modo)) room.config.modo = data.modo;
-            if (data.tamano && TAMANOS_VALIDOS.some(t => t.id === data.tamano)) room.config.tamano = data.tamano;
+            if (data.tamano && TAMANOS_VALIDOS.some(t => t.id === data.tamano)) {
+                if (data.tamano === 'original' && !esMapaHbsId(room.config.mapaId, room)) {
+                    room.config.tamano = '5v5';
+                } else {
+                    room.config.tamano = data.tamano;
+                }
+            }
             if (TIEMPOS_VALIDOS.includes(Number(data.tiempoMin))) room.config.tiempoMin = Number(data.tiempoMin);
             if (GOLES_VALIDOS.includes(Number(data.goles))) room.config.goles = Number(data.goles);
             if (Array.isArray(data.potenciadoresActivos)) {
@@ -1161,6 +1234,22 @@ io.on('connection', (socket) => {
                 room.config.potenciadoresModo = room.config.powerUps ? 'aleatorio' : 'desactivado';
             }
             if (data.combinarPoderes !== undefined) room.config.combinarPoderes = !!data.combinarPoderes;
+            if (data.tiroPotente !== undefined) room.config.tiroPotente = !!data.tiroPotente;
+            if (data.tiroEfecto !== undefined) room.config.tiroEfecto = !!data.tiroEfecto;
+            if (
+                data.efectoIntensidad !== undefined ||
+                data.potenciaFuerza !== undefined ||
+                data.potenciaVelocidadCarga !== undefined
+            ) {
+                const norm = ReglasEspeciales.normalizarAjustesTiro({
+                    efectoIntensidad: data.efectoIntensidad !== undefined ? data.efectoIntensidad : room.config.efectoIntensidad,
+                    potenciaFuerza: data.potenciaFuerza !== undefined ? data.potenciaFuerza : room.config.potenciaFuerza,
+                    potenciaVelocidadCarga: data.potenciaVelocidadCarga !== undefined ? data.potenciaVelocidadCarga : room.config.potenciaVelocidadCarga
+                });
+                room.config.efectoIntensidad = norm.efectoIntensidad;
+                room.config.potenciaFuerza = norm.potenciaFuerza;
+                room.config.potenciaVelocidadCarga = norm.potenciaVelocidadCarga;
+            }
             room.mapa = construirMapa(room.config.mapaId, room.config.modo, room.config.tamano, room);
         }
         emitirEstadoSala(room);
@@ -1178,6 +1267,7 @@ io.on('connection', (socket) => {
         }
         const mapaId = String(data && data.mapaId || '').trim();
         const candidato = ESTADIOS_CLUBES.find(m => m.id === mapaId)
+            || ESTADIOS_ESPECIALES.find(m => m.id === mapaId)
             || MAPAS_BASE.find(m => m.id === mapaId)
             || CATALOGO_HBS.find(m => m.id === mapaId)
             || (room.mapasCustom && room.mapasCustom.find(m => m.id === mapaId));
@@ -1241,7 +1331,8 @@ io.on('connection', (socket) => {
         }
         room.mapasCustom.push(nuevoMapa);
         room.config.mapaId = nuevoMapa.id;
-        room.mapa = nuevoMapa;
+        room.config.tamano = 'original';
+        room.mapa = construirMapa(nuevoMapa.id, room.config.modo, 'original', room);
         room.recomendaciones = (room.recomendaciones || []).filter(r => r.mapaId !== nuevoMapa.id);
 
         io.to(room.id).emit('sala:mapasCustom', room.mapasCustom);
