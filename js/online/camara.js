@@ -18,7 +18,7 @@
 
     const NOMBRE_ZOOM = {
         0: 'Automático',
-        1: 'Cancha entera',
+        1: 'Estadio completo',
         2: 'Zoom 2',
         3: 'Zoom 3',
         4: 'Zoom 4',
@@ -72,10 +72,9 @@
     }
 
     function actualizarCamaraReplay(camaraActual, mapa, foco, zoomNivel = 0, enCamaraLenta = false, delta = 16.67) {
-        const zoomBase = zoomDe(mapa, zoomNivel);
-        const objetivoZoom = enCamaraLenta
-            ? Math.min(2.3, Math.max(zoomBase * 1.45, 1.55))
-            : zoomBase;
+        void zoomNivel;
+        const zoomBase = 1;
+        const objetivoZoom = enCamaraLenta ? 1.58 : zoomBase;
         return actualizarCamaraConZoom(camaraActual, mapa, foco, objetivoZoom, delta, enCamaraLenta ? 95 : 140);
     }
 

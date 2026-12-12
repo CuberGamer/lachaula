@@ -51,9 +51,7 @@
             return { off, offCtx };
         }
 
-        function dibujarFondoGradiente(ctx, mapa) {
-            const width = mapa.width;
-            const height = mapa.height;
+        function dibujarFondoGradienteEn(ctx, mapa, width, height) {
             const gradient = ctx.createRadialGradient(width * 0.5, height * 0.5, 30, width * 0.5, height * 0.5, Math.max(width, height));
             switch (mapa.theme) {
                 case 'haxball': gradient.addColorStop(0, mapa.bg); gradient.addColorStop(1, mapa.bg); break;
@@ -70,6 +68,30 @@
             }
             ctx.fillStyle = gradient;
             ctx.fillRect(0, 0, width, height);
+        }
+
+        function dibujarFondoGradiente(ctx, mapa) {
+            dibujarFondoGradienteEn(ctx, mapa, mapa.width, mapa.height);
+        }
+
+        function dibujarFondoExteriorViewport(mapa) {
+            if (!mapa) {
+                context.fillStyle = '#1c2028';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+            if (global.EstadiosArte && global.EstadiosArte.esEstadioClub(mapa)) {
+                context.fillStyle = global.EstadiosArte.obtenerColorExterior(mapa) || '#1c2028';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+            if (mapa.hbs) {
+                const bg = mapa.bg || {};
+                context.fillStyle = bg.type === 'hockey' ? '#555555' : (bg.color || '#718c5a');
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+            dibujarFondoGradienteEn(context, mapa, canvas.width, canvas.height);
         }
 
         function dibujarFondoTematicoAnimacion(mapa, timestamp) {
@@ -452,7 +474,6 @@
                 cacheHbs = { clave, canvas: off };
             }
 
-            context.clearRect(0, 0, w, h);
             context.drawImage(cacheHbs.canvas, 0, 0, w, h);
         }
 
@@ -1293,23 +1314,71 @@
         function dibujar(estado, deltaMs, celebracion, camara = null, opciones = null) {
             const ahora = performance.now();
             const animado = !(opciones && opciones.estatico);
+            const llenarViewport = !!(opciones && opciones.llenarViewport);
             if (animado) actualizarEfectosVisuales(estado, deltaMs);
-            const mapaW = Math.max(1, (estado && estado.mapa && estado.mapa.width) || canvas.width);
-            const baseEscala = canvas.width / mapaW;
+            const mapa = estado && estado.mapa;
+            const mapaW = Math.max(1, (mapa && mapa.width) || canvas.width);
+            const mapaH = Math.max(1, (mapa && mapa.height) || canvas.height);
             const conZoom = camara && camara.zoom > 1.001;
-            const aplicarTransform = conZoom || Math.abs(baseEscala - 1) > 0.001;
 
             context.setTransform(1, 0, 0, 1, 0, 0);
-            if (conZoom) {
-                context.clearRect(0, 0, canvas.width, canvas.height);
-            }
 
-            if (aplicarTransform) {
-                const zoomTotal = (conZoom ? camara.zoom : 1) * baseEscala;
-                const offsetX = conZoom ? (canvas.width * 0.5 - camara.x * zoomTotal) : 0;
-                const offsetY = conZoom ? (canvas.height * 0.5 - camara.y * zoomTotal) : 0;
+            let aplicarTransform = false;
+            if (llenarViewport) {
+                dibujarFondoExteriorViewport(mapa);
+                const esClub = !!(mapa && global.EstadiosArte && global.EstadiosArte.esEstadioClub(mapa));
+                const mostrarEstadioCompleto = !!(opciones && opciones.mostrarEstadioCompleto);
+                const estadioAmplio = !mostrarEstadioCompleto && !!(opciones && opciones.estadioAmplio);
+                let focusW = mapaW;
+                let focusH = mapaH;
+                if (esClub && estado && estado.field && !mostrarEstadioCompleto) {
+                    const s = escalaDe(estado);
+                    const prof = (mapa && mapa.profundidadArco) || (45 * s);
+                    const fieldW = Math.max(120, estado.field.right - estado.field.left);
+                    const fieldH = Math.max(80, estado.field.bottom - estado.field.top);
+                    if (estadioAmplio) {
+                        // Zoom amplio (nivel 2): muestra casi todo el estadio y tribunas.
+                        focusW = Math.min(mapaW, fieldW + (mapaW - fieldW) * 0.78);
+                        focusH = Math.min(mapaH, fieldH + (mapaH - fieldH) * 0.78);
+                    } else {
+                        // Prioriza la cancha jugable y los arcos (idéntico en todos los estadios de clubes).
+                        focusW = Math.min(mapaW, fieldW + (prof + 18 * s) * 2);
+                        focusH = Math.min(mapaH, fieldH + (28 * s) * 2);
+                    }
+                }
+                const baseEscala = Math.min(canvas.width / Math.max(1, focusW), canvas.height / Math.max(1, focusH));
+                let zoomTotal = (conZoom ? camara.zoom : 1) * baseEscala;
+                if (conZoom && !mostrarEstadioCompleto) {
+                    zoomTotal = Math.max(zoomTotal, canvas.width / mapaW, canvas.height / mapaH);
+                }
+                const viewWorldW = canvas.width / Math.max(0.0001, zoomTotal);
+                const viewWorldH = canvas.height / Math.max(0.0001, zoomTotal);
+                let camX = conZoom ? camara.x : (mapaW * 0.5);
+                let camY = conZoom ? camara.y : (mapaH * 0.5);
+                camX = viewWorldW >= mapaW
+                    ? mapaW * 0.5
+                    : Math.min(mapaW - viewWorldW * 0.5, Math.max(viewWorldW * 0.5, camX));
+                camY = viewWorldH >= mapaH
+                    ? mapaH * 0.5
+                    : Math.min(mapaH - viewWorldH * 0.5, Math.max(viewWorldH * 0.5, camY));
+                const offsetX = canvas.width * 0.5 - camX * zoomTotal;
+                const offsetY = canvas.height * 0.5 - camY * zoomTotal;
+                aplicarTransform = true;
                 context.save();
                 context.setTransform(zoomTotal, 0, 0, zoomTotal, offsetX, offsetY);
+            } else {
+                const baseEscala = canvas.width / mapaW;
+                aplicarTransform = conZoom || Math.abs(baseEscala - 1) > 0.001;
+                if (conZoom) {
+                    context.clearRect(0, 0, canvas.width, canvas.height);
+                }
+                if (aplicarTransform) {
+                    const zoomTotal = (conZoom ? camara.zoom : 1) * baseEscala;
+                    const offsetX = conZoom ? (canvas.width * 0.5 - camara.x * zoomTotal) : 0;
+                    const offsetY = conZoom ? (canvas.height * 0.5 - camara.y * zoomTotal) : 0;
+                    context.save();
+                    context.setTransform(zoomTotal, 0, 0, zoomTotal, offsetX, offsetY);
+                }
             }
             dibujarCancha(estado, animado, !!(celebracion && celebracion.fase === 'GOL'), ahora);
             if (animado) dibujarEstelas();

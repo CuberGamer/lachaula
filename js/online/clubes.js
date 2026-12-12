@@ -572,10 +572,10 @@
             fieldColor: '#578344',
             lineColor: '#ffffff',
             goalBg: 'rgba(153, 27, 27, 0.34)',
-            width: 1380,
-            height: 760,
-            margenX: 300,
-            margenY: 185,
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
             escala: 1.24,
             goalHeight: 140
         },
@@ -648,10 +648,10 @@
             fieldColor: '#588945',
             lineColor: '#ffffff',
             goalBg: 'rgba(20, 83, 45, 0.34)',
-            width: 1380,
-            height: 760,
-            margenX: 300,
-            margenY: 185,
+            width: 1036,
+            height: 590,
+            margenX: 128,
+            margenY: 100,
             escala: 1.24,
             goalHeight: 140
         },
@@ -731,28 +731,11 @@
         );
         const escala = calcularEscalaMapa(base, tam);
 
-        const esOvalo = Boolean(base && (base.estadioEstilo === 'monumental' || base.estadioEstilo === 'maracana'));
         let margenX;
         let margenY;
         if (tam.id === '3v3') {
             margenX = baseMargenX;
             margenY = baseMargenY;
-        } else if (esOvalo) {
-            const ratioOvalo = 1.82;
-            const apron = 14 * escala;
-            const prof = (Number.isFinite(base && base.profundidadArco) ? base.profundidadArco : 45) * escala;
-            const hw = fieldW / 2 + apron + 10 * escala;
-            const hh = fieldH / 2 + apron + 8 * escala;
-            const gw = fieldW / 2 + prof + 8 * escala;
-            const gh = goalHeight / 2 + 8 * escala;
-            const rxIn = Math.max(Math.hypot(hw, hh * ratioOvalo), Math.hypot(gw, gh * ratioOvalo)) * 1.03;
-            const ryIn = rxIn / ratioOvalo;
-            const standY = Math.max(54 * escala, Math.round(78 * Math.sqrt(fx * fy) * 0.55));
-            const standX = Math.round(standY * ratioOvalo);
-            const totalW = Math.round((rxIn + standX + 10 * escala) * 2);
-            const totalH = Math.round((ryIn + standY + 8 * escala) * 2);
-            margenX = Math.round((totalW - fieldW) / 2);
-            margenY = Math.round((totalH - fieldH) / 2);
         } else {
             const margenScale = Math.max(0.75, Math.min(2.1, 0.72 + Math.sqrt(fx * fy) * 0.30));
             margenX = Math.round(baseMargenX * margenScale);

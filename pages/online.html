@@ -181,11 +181,6 @@
                     <header class="online-panel__topbar">
                         <div class="online-panel__roommeta">
                             <h2 id="tituloSala">Sala</h2>
-                            <nav class="online-bottom-dock fifa-top-nav" role="tablist" aria-label="Secciones de la sala">
-                                <button id="navTabEstadios" class="dock-tab" type="button" role="tab" data-tab="estadios" aria-selected="false" aria-label="Estadios y canchas" title="Estadios y canchas">Estadios</button>
-                                <button id="navTabSala" class="dock-tab dock-tab--activo" type="button" role="tab" data-tab="sala" aria-selected="true" aria-label="Juego, equipos y play" title="Juego y equipos">Juego</button>
-                                <button id="navTabConfig" class="dock-tab" type="button" role="tab" data-tab="config" aria-selected="false" aria-label="Configuraciones" title="Configuraciones">Ajustes</button>
-                            </nav>
                             <div class="online-panel__code">
                                 <span class="online-panel__clave-label">Contraseña</span>
                                 <strong id="claveActual" class="online-panel__clave-valor" data-testid="clave-actual">Sin contraseña</strong>
@@ -207,279 +202,393 @@
                     </header>
 
                     <!-- ========================= -->
-                    <!-- PESTAÑA 1: ESTADIOS       -->
+                    <!-- MODAL CENTRAL: ESTADIOS   -->
                     <!-- ========================= -->
-                    <section id="tabEstadios" class="online-tabpane online-tabpane--estadios" role="tabpanel" aria-label="Estadios" hidden>
-                        <div class="estadios-layout">
-                            <div class="estadios-ruleta-col">
-                                <div class="estadios-col-head">
-                                    <h3 class="estadios-col-title">Estadios de clubes</h3>
-                                    <span id="estadiosColSubLeft" class="estadios-col-sub">Con tribunas e hinchas</span>
+                    <div id="modalEstadios" class="stadium-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalEstadiosTitle" data-testid="modal-estadios" hidden>
+                        <div class="stadium-modal-sheet">
+                            <header class="stadium-modal-head">
+                                <div class="stadium-modal-head__left">
+                                    <h3 id="modalEstadiosTitle" class="stadium-modal-title">Estadios y canchas</h3>
+                                    <span id="modalEstadiosActual" class="stadium-modal-current">En uso: —</span>
                                 </div>
-                                <div class="estadios-ruleta" aria-label="Selector de estadios de clubes">
-                                    <figure class="stadium-hero-card estadio-slot estadio-slot--main">
-                                        <div class="stadium-hero-header">
-                                            <div class="stadium-hero-badges">
-                                                <span id="stadiumHeroBadge" class="stadium-hero-badge">ESTADIO DE CLUB</span>
-                                                <span id="stadiumHeroEstado" class="stadium-hero-estado stadium-hero-estado--actual" data-testid="stadium-hero-estado">Cancha actual de la sala</span>
-                                            </div>
-                                            <div class="stadium-hero-nav">
-                                                <span id="stadiumCounter" class="stadium-counter">1 / 12</span>
-                                                <button id="mapaAnterior" class="stadium-nav-btn" type="button" aria-label="Estadio anterior" title="Estadio anterior">
-                                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <polyline points="18 15 12 9 6 15"/>
-                                                    </svg>
-                                                </button>
-                                                <button id="mapaSiguiente" class="stadium-nav-btn" type="button" aria-label="Estadio siguiente" title="Estadio siguiente">
-                                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <polyline points="6 9 12 15 18 9"/>
-                                                    </svg>
-                                                </button>
-                                            </div>
+                                <button id="btnCerrarModalEstadios" class="stadium-modal-close" type="button" data-testid="btn-cerrar-modal-estadios" aria-label="Cerrar selector de estadios">
+                                    <span>Listo</span>
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <line x1="18" y1="6" x2="6" y2="18"/>
+                                        <line x1="6" y1="6" x2="18" y2="18"/>
+                                    </svg>
+                                </button>
+                            </header>
+                            <section id="tabEstadios" class="online-tabpane online-tabpane--estadios stadium-modal-body" aria-label="Estadios">
+                                <div class="estadios-layout">
+                                    <div class="estadios-ruleta-col">
+                                        <div class="estadios-col-head">
+                                            <h3 class="estadios-col-title">Estadios de clubes</h3>
+                                            <span id="estadiosColSubLeft" class="estadios-col-sub">Con tribunas e hinchas</span>
                                         </div>
-                                        <div class="estadio-slot-stage" id="previewStage" title="Deslizá la rueda del mouse para cambiar de estadio">
-                                            <canvas id="previewMapa"></canvas>
+                                        <div class="estadios-ruleta" aria-label="Selector de estadios de clubes">
+                                            <figure class="stadium-hero-card estadio-slot estadio-slot--main">
+                                                <div class="stadium-hero-header">
+                                                    <div class="stadium-hero-badges">
+                                                        <span id="stadiumHeroBadge" class="stadium-hero-badge">ESTADIO DE CLUB</span>
+                                                        <span id="stadiumHeroEstado" class="stadium-hero-estado stadium-hero-estado--actual" data-testid="stadium-hero-estado">Cancha actual de la sala</span>
+                                                    </div>
+                                                    <div class="stadium-hero-nav">
+                                                        <span id="stadiumCounter" class="stadium-counter">1 / 12</span>
+                                                        <button id="mapaAnterior" class="stadium-nav-btn" type="button" aria-label="Estadio anterior" title="Estadio anterior">
+                                                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <polyline points="18 15 12 9 6 15"/>
+                                                            </svg>
+                                                        </button>
+                                                        <button id="mapaSiguiente" class="stadium-nav-btn" type="button" aria-label="Estadio siguiente" title="Estadio siguiente">
+                                                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <polyline points="6 9 12 15 18 9"/>
+                                                            </svg>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div class="estadio-slot-stage" id="previewStage" title="Deslizá la rueda del mouse para cambiar de estadio">
+                                                    <canvas id="previewMapa"></canvas>
+                                                </div>
+                                                <figcaption class="stadium-hero-meta">
+                                                    <div class="stadium-hero-crest-wrap" id="stadiumHeroCrestWrap">
+                                                        <img id="stadiumHeroCrest" class="stadium-hero-crest" alt="" hidden>
+                                                        <svg id="stadiumHeroIcon" class="stadium-hero-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <rect x="2" y="5" width="20" height="14" rx="2"/>
+                                                            <line x1="12" y1="5" x2="12" y2="19"/>
+                                                            <circle cx="12" cy="12" r="3"/>
+                                                        </svg>
+                                                    </div>
+                                                    <div class="stadium-hero-titles">
+                                                        <span id="nombreMapa" class="stadium-hero-title">—</span>
+                                                        <span id="categoriaMapa" class="online-categoria"></span>
+                                                    </div>
+                                                    <button id="btnRecomendarMapa" class="ssf-button online-importar-btn online-recomendar-btn stadium-hero-recbtn" type="button" data-testid="btn-recomendar-mapa" hidden>Recomendar estadio</button>
+                                                </figcaption>
+                                            </figure>
+
+                                            <div id="stadiumScrollList" class="stadium-scroll-rail" role="listbox" aria-label="Estadios de clubes disponibles"></div>
                                         </div>
-                                        <figcaption class="stadium-hero-meta">
-                                            <div class="stadium-hero-crest-wrap" id="stadiumHeroCrestWrap">
-                                                <img id="stadiumHeroCrest" class="stadium-hero-crest" alt="" hidden>
-                                                <svg id="stadiumHeroIcon" class="stadium-hero-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <rect x="2" y="5" width="20" height="14" rx="2"/>
-                                                    <line x1="12" y1="5" x2="12" y2="19"/>
-                                                    <circle cx="12" cy="12" r="3"/>
-                                                </svg>
-                                            </div>
-                                            <div class="stadium-hero-titles">
-                                                <span id="nombreMapa" class="stadium-hero-title">—</span>
-                                                <span id="categoriaMapa" class="online-categoria"></span>
-                                            </div>
-                                            <button id="btnRecomendarMapa" class="ssf-button online-importar-btn online-recomendar-btn stadium-hero-recbtn" type="button" data-testid="btn-recomendar-mapa" hidden>Recomendar estadio</button>
-                                        </figcaption>
-                                    </figure>
+                                        <div class="estadios-ruleta-acciones">
+                                            <button id="btnImportarHbs" class="ssf-button online-importar-btn" type="button" title="Importar estadio .hbs de HaxBall">Importar mapa</button>
+                                            <button id="btnVolverClubes" class="online-mini" type="button" hidden>Volver a clubes</button>
+                                        </div>
+                                    </div>
 
-                                    <div id="stadiumScrollList" class="stadium-scroll-rail" role="listbox" aria-label="Estadios de clubes disponibles"></div>
+                                    <div class="estadios-catalogo-col">
+                                        <div class="estadios-col-head">
+                                            <h3 class="estadios-col-title">Canchas clásicas y modos</h3>
+                                            <span class="estadios-col-sub">Clásicas, futsal y .hbs</span>
+                                        </div>
+                                        <div class="estadios-buscador-wrap">
+                                            <span class="estadios-lupa" aria-hidden="true">🔍</span>
+                                            <input id="buscarMapa" class="online-buscar estadios-buscar" type="search" maxlength="40" placeholder="Buscar cancha..." aria-label="Buscar mapa">
+                                        </div>
+                                        <div id="tamanosJugadores" class="estadios-tamanos" role="group" aria-label="Tamaño del estadio por cantidad de jugadores"></div>
+                                        <div id="filtrosMapa" class="online-filtros" role="tablist" aria-label="Categorías de canchas"></div>
+                                        <div id="miniaturas" class="online-miniaturas estadios-grid" role="listbox" aria-label="Canchas del catálogo"></div>
+                                    </div>
                                 </div>
-                                <div class="estadios-ruleta-acciones">
-                                    <button id="btnImportarHbs" class="ssf-button online-importar-btn" type="button" title="Importar estadio .hbs de HaxBall">Importar mapa</button>
-                                    <button id="btnVolverClubes" class="online-mini" type="button" hidden>Volver a clubes</button>
-                                </div>
-                            </div>
-
-                            <div class="estadios-catalogo-col">
-                                <div class="estadios-col-head">
-                                    <h3 class="estadios-col-title">Canchas clásicas y modos</h3>
-                                    <span class="estadios-col-sub">Clásicas, futsal y .hbs</span>
-                                </div>
-                                <div class="estadios-buscador-wrap">
-                                    <span class="estadios-lupa" aria-hidden="true">🔍</span>
-                                    <input id="buscarMapa" class="online-buscar estadios-buscar" type="search" maxlength="40" placeholder="Buscar cancha..." aria-label="Buscar mapa">
-                                </div>
-                                <div id="tamanosJugadores" class="estadios-tamanos" role="group" aria-label="Tamaño del estadio por cantidad de jugadores"></div>
-                                <div id="filtrosMapa" class="online-filtros" role="tablist" aria-label="Categorías de canchas"></div>
-                                <div id="miniaturas" class="online-miniaturas estadios-grid" role="listbox" aria-label="Canchas del catálogo"></div>
-                            </div>
+                            </section>
                         </div>
-                    </section>
+                    </div>
 
                     <!-- ========================= -->
                     <!-- PESTAÑA 2: SALA / PLAY    -->
                     <!-- ========================= -->
                     <section id="tabSala" class="online-tabpane online-tabpane--sala" role="tabpanel" aria-label="Sala y equipos">
-                        <div id="equiposListaLobby" class="online-equipos online-equipos--lobby" hidden>
-                            <section class="online-equipo online-equipo--red" data-equipo="red">
-                                <h3 id="tituloEquipoRojo"><span class="online-equipo__nombre">BOCA JUNIORS</span> <span data-cuenta></span></h3>
-                                <ul data-lista></ul>
-                                <button class="online-unirme" data-unirme="red" type="button">Unirme</button>
-                            </section>
-                            <section class="online-equipo online-equipo--spec" data-equipo="">
-                                <h3>ESPECTADORES <span data-cuenta></span></h3>
-                                <ul data-lista></ul>
-                                <button class="online-unirme" data-unirme="" type="button">Unirme</button>
-                            </section>
-                            <section class="online-equipo online-equipo--blue" data-equipo="blue">
-                                <h3 id="tituloEquipoAzul"><span class="online-equipo__nombre">RIVER PLATE</span> <span data-cuenta></span></h3>
-                                <ul data-lista></ul>
-                                <button class="online-unirme" data-unirme="blue" type="button">Unirme</button>
-                            </section>
-                        </div>
-
-                        <div id="tacticaLobby" class="tactica-lobby" data-testid="tactica-lobby">
-                            <div id="lobbyTacticaShell" class="lobby-tactica-shell" data-vista="formacion">
-                                <div class="tactica-cancha-stage">
-                                    <div id="tacticaCancha" class="tactica-cancha" data-testid="tactica-cancha" role="region" aria-label="Pizarra táctica de posiciones">
-                                        <div class="tactica-cancha__cesped" aria-hidden="true"></div>
-                                        <svg class="tactica-cancha__lineas" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-                                            <rect x="26" y="22" width="948" height="456" rx="4" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
-                                            <line x1="500" y1="22" x2="500" y2="478" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
-                                            <circle cx="500" cy="250" r="68" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
-                                            <circle cx="500" cy="250" r="5" fill="rgba(255,255,255,0.65)"/>
-                                            <rect x="26" y="130" width="118" height="240" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="3.5"/>
-                                            <rect x="856" y="130" width="118" height="240" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="3.5"/>
-                                            <rect x="4" y="180" width="22" height="140" fill="rgba(244,63,94,0.18)" stroke="rgba(255,255,255,0.52)" stroke-width="3.5"/>
-                                            <rect x="974" y="180" width="22" height="140" fill="rgba(56,189,248,0.18)" stroke="rgba(255,255,255,0.52)" stroke-width="3.5"/>
-                                        </svg>
-                                        <div class="tactica-mitad tactica-mitad--red" aria-hidden="true"></div>
-                                        <div class="tactica-mitad tactica-mitad--blue" aria-hidden="true"></div>
-
-                                        <div class="tactica-pitch-corner tactica-pitch-corner--red">
-                                            <div class="tactica-pitch-team tactica-pitch-team--red">
-                                                <img id="tacticaEscudoRojo" class="tactica-pitch-team__crest" alt="Escudo local">
-                                                <span id="tacticaNombreRojo" class="tactica-pitch-team__nombre">BOCA JUNIORS</span>
-                                                <span id="tacticaCuentaRojo" class="tactica-team-cuenta">0</span>
+                        <div class="lobby-sala-grid">
+                            <aside class="lobby-side-panel" aria-label="Marcador y controles de partido">
+                                <div class="lobby-center-actions">
+                                    <div class="lobby-matchup-bar">
+                                        <div class="lobby-matchup-main">
+                                            <button id="btnEscudoRojo" class="club-shield-btn" type="button" aria-label="Elegir club Boca Juniors" title="Elegir club">
+                                                <img id="imgEscudoRojo" alt="Escudo local">
+                                                <span id="siglaEscudoRojo" class="club-shield-sigla">BOC</span>
+                                            </button>
+                                            <div class="lobby-matchup-score">
+                                                <span id="lobbyGolesRojo">0</span>
+                                                <span class="lobby-matchup-sep">-</span>
+                                                <span id="lobbyGolesAzul">0</span>
                                             </div>
-                                            <button id="tacticaUnirmeRojo" class="online-mini tactica-join-btn" type="button" data-tactica-unirme="red">Unirme</button>
+                                            <button id="btnEscudoAzul" class="club-shield-btn" type="button" aria-label="Elegir club River Plate" title="Elegir club">
+                                                <img id="imgEscudoAzul" alt="Escudo visitante">
+                                                <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
+                                            </button>
                                         </div>
-
-                                        <div class="tactica-pitch-center-top">
-                                            <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido" hidden>▶ Ver repeticiones</button>
+                                        <div id="lobbyGolesLista" class="lobby-matchup-goles lobby-matchup-goles--vacio" data-testid="lobby-goles">
+                                            <span class="lobby-matchup-goles__vacio">Sin goles en el historial</span>
                                         </div>
-
-                                        <div class="tactica-pitch-corner tactica-pitch-corner--blue">
-                                            <button id="tacticaUnirmeAzul" class="online-mini tactica-join-btn" type="button" data-tactica-unirme="blue">Unirme</button>
-                                            <div class="tactica-pitch-team tactica-pitch-team--blue">
-                                                <span id="tacticaCuentaAzul" class="tactica-team-cuenta">0</span>
-                                                <span id="tacticaNombreAzul" class="tactica-pitch-team__nombre">RIVER PLATE</span>
-                                                <img id="tacticaEscudoAzul" class="tactica-pitch-team__crest" alt="Escudo visitante">
-                                            </div>
-                                        </div>
-
-                                        <div class="tactica-formacion-picker tactica-formacion-picker--red">
-                                            <div class="tactica-formacion-controls">
-                                                <button id="btnFormacionRojo" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionRojo" data-testid="btn-formacion-red">
-                                                    <span>Formación</span>
-                                                    <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <polyline points="6 9 12 15 18 9"/>
-                                                    </svg>
-                                                </button>
-                                                <button id="btnBloquearFormacionRojo" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-red" aria-pressed="false" hidden>
-                                                    <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <rect x="4" y="11" width="16" height="10" rx="2.5"/>
-                                                        <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
-                                                    </svg>
-                                                    <span>Libre</span>
-                                                </button>
-                                            </div>
-                                            <div id="menuFormacionRojo" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo local" data-testid="menu-formacion-red" hidden></div>
-                                        </div>
-
-                                        <div class="tactica-formacion-picker tactica-formacion-picker--blue">
-                                            <div class="tactica-formacion-controls">
-                                                <button id="btnBloquearFormacionAzul" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-blue" aria-pressed="false" hidden>
-                                                    <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <rect x="4" y="11" width="16" height="10" rx="2.5"/>
-                                                        <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
-                                                    </svg>
-                                                    <span>Libre</span>
-                                                </button>
-                                                <button id="btnFormacionAzul" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionAzul" data-testid="btn-formacion-blue">
-                                                    <span>Formación</span>
-                                                    <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                        <polyline points="6 9 12 15 18 9"/>
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                            <div id="menuFormacionAzul" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo visitante" data-testid="menu-formacion-blue" hidden></div>
-                                        </div>
-
-                                        <div id="tacticaLiderBanner" class="tactica-lider-banner" role="alertdialog" aria-live="assertive" data-testid="tactica-lider-banner" hidden>
-                                            <span class="tactica-lider-banner__icono" aria-hidden="true">
-                                                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                                                    <path d="M3.5 17.5 L5.2 7.5 L9.6 11.4 L12 5.4 L14.4 11.4 L18.8 7.5 L20.5 17.5 Z" fill="#fbbf24" stroke="#09061b" stroke-width="1.8" stroke-linejoin="round"/>
-                                                    <rect x="4.5" y="17.5" width="15" height="2.8" rx="1" fill="#fde047" stroke="#09061b" stroke-width="1.5"/>
-                                                </svg>
-                                            </span>
-                                            <span id="tacticaLiderBannerTexto" class="tactica-lider-banner__texto">Hacé clic en un compañero de tu equipo para asignarle el puesto de líder antes de salir.</span>
-                                            <button id="btnCancelarNuevoLider" class="tactica-lider-banner__cancelar" type="button" data-testid="btn-cancelar-nuevo-lider">Cancelar</button>
-                                        </div>
-
-                                        <div id="tacticaPreviewDots" class="tactica-preview-dots" aria-hidden="true"></div>
-                                        <div id="tacticaTokens" class="tactica-tokens"></div>
                                     </div>
-                                    <div id="tacticaAccionMenu" class="tactica-accion-menu" role="menu" aria-label="Acciones de jugador" data-testid="tactica-accion-menu" hidden></div>
+                                    <div class="lobby-play-row">
+                                        <button id="iniciarDetener" class="ssf-button ssf-button-primary lobby-play-btn" type="button" data-start="true">PLAY</button>
+                                        <button id="btnPractica" class="ssf-button lobby-practice-btn" type="button" title="Entrar a practicar libremente en el estadio elegido">PRÁCTICA</button>
+                                    </div>
+                                </div>
+                                <p id="infoNoAdmin" class="online-nota" hidden>El admin elige los equipos, el estadio y arranca el partido.</p>
+
+                                <section id="lobbyMatchdayCard" class="lobby-matchday-card" data-testid="lobby-matchday-card" data-view="home" aria-label="Panel rápido de sala">
+                                    <div id="lobbyMdHome" class="lobby-md-home">
+                                        <div class="lobby-md-settings" aria-label="Ajustes rápidos">
+                                            <div class="lobby-md-settings-row lobby-md-settings-row--3">
+                                                <button id="lobbyCfgTiempo" class="lobby-md-tile lobby-md-tile--hero" type="button" data-md-setting="tiempo" data-tip-key="tiempo" data-testid="lobby-cfg-tiempo">
+                                                    <span class="lobby-md-tile__k">Tiempo</span>
+                                                    <strong id="lobbyReglaTiempo" class="lobby-md-tile__v">3 min</strong>
+                                                </button>
+                                                <button id="lobbyCfgGoles" class="lobby-md-tile lobby-md-tile--hero" type="button" data-md-setting="goles" data-tip-key="goles" data-testid="lobby-cfg-goles">
+                                                    <span class="lobby-md-tile__k">Goles</span>
+                                                    <strong id="lobbyReglaGoles" class="lobby-md-tile__v">3</strong>
+                                                </button>
+                                                <button id="lobbyCfgPoderes" class="lobby-md-tile lobby-md-tile--hero" type="button" data-md-setting="poderes" data-tip-key="poderes" data-testid="lobby-cfg-poderes">
+                                                    <span class="lobby-md-tile__k">Poderes</span>
+                                                    <strong id="lobbyReglaPoderes" class="lobby-md-tile__v">Azar</strong>
+                                                </button>
+                                            </div>
+
+                                            <div class="lobby-md-settings-row lobby-md-settings-row--3">
+                                                <button id="lobbyCfgReplays" class="lobby-md-tile lobby-md-tile--toggle" type="button" data-md-toggle="replays" data-tip-key="replays" data-testid="lobby-cfg-replays">
+                                                    <span class="lobby-md-tile__k">Replays</span>
+                                                    <strong id="lobbyReglaReplays" class="lobby-md-tile__v">Activos</strong>
+                                                </button>
+                                                <button id="lobbyCfgResumen" class="lobby-md-tile lobby-md-tile--toggle" type="button" data-md-toggle="resumen" data-tip-key="resumen" data-testid="lobby-cfg-resumen">
+                                                    <span class="lobby-md-tile__k">Resúmenes</span>
+                                                    <strong id="lobbyReglaResumen" class="lobby-md-tile__v">Activos</strong>
+                                                </button>
+                                                <button id="lobbyCfgPrivacidad" class="lobby-md-tile lobby-md-tile--toggle" type="button" data-md-toggle="privacidad" data-tip-key="privacidad" data-testid="lobby-cfg-privacidad">
+                                                    <span class="lobby-md-tile__k">Sala</span>
+                                                    <strong id="lobbyReglaPrivacidad" class="lobby-md-tile__v">Pública</strong>
+                                                </button>
+                                            </div>
+
+                                            <div id="lobbyClavePrivadaRow" class="lobby-md-passrow" data-testid="lobby-clave-privada-row" hidden>
+                                                <span class="lobby-md-passrow__label">Clave</span>
+                                                <code id="lobbyClavePrivadaValor" class="lobby-md-passrow__code" data-testid="lobby-clave-privada-valor">—</code>
+                                                <button id="lobbyBtnCopiarClave" class="lobby-md-passrow__btn" type="button" data-testid="lobby-btn-copiar-clave">Copiar</button>
+                                            </div>
+                                        </div>
+
+                                        <div id="lobbyDorsalQuick" class="lobby-md-dorsal" data-testid="lobby-dorsal-quick">
+                                            <div class="lobby-md-dorsal__top">
+                                                <span id="lobbyDorsalPreview" class="lobby-md-disc" aria-hidden="true">10</span>
+                                                <div class="lobby-md-dorsal__title">
+                                                    <span class="lobby-md-label">Tu dorsal</span>
+                                                    <span id="lobbyDorsalClub" class="lobby-md-dorsal__club">Camiseta en cancha</span>
+                                                </div>
+                                                <input id="lobbyDorsalInput" class="lobby-md-dorsal__input" type="text" maxlength="2" placeholder="10" aria-label="Elegir dorsal o emoji" data-testid="lobby-dorsal-input">
+                                            </div>
+                                            <div id="lobbyDorsalPresets" class="lobby-md-dorsal__presets" role="group" aria-label="Dorsales libres recomendados" data-testid="lobby-dorsal-presets"></div>
+                                        </div>
+
+                                        <button id="lobbyBtnEstadio" class="lobby-md-stadium-card" type="button" data-tip-key="estadio" data-testid="lobby-btn-estadio">
+                                            <div class="lobby-md-stadium-card__preview">
+                                                <img id="lobbyEstadioThumb" class="lobby-md-stadium-card__img" alt="" hidden>
+                                                <div class="lobby-md-stadium-card__scrim" aria-hidden="true"></div>
+                                                <span class="lobby-md-stadium-card__badge">Cambiar</span>
+                                            </div>
+                                            <div class="lobby-md-stadium-card__foot">
+                                                <span class="lobby-md-stadium__crest">
+                                                    <img id="lobbyEstadioEscudo" alt="" hidden>
+                                                    <svg id="lobbyEstadioIcon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="2" y="5" width="20" height="14" rx="2"/>
+                                                        <line x1="12" y1="5" x2="12" y2="19"/>
+                                                        <circle cx="12" cy="12" r="3"/>
+                                                    </svg>
+                                                </span>
+                                                <span class="lobby-md-stadium__meta">
+                                                    <span class="lobby-md-label">Estadio</span>
+                                                    <strong id="lobbyEstadioNombre" class="lobby-md-stadium__name">—</strong>
+                                                </span>
+                                            </div>
+                                        </button>
+                                    </div>
+
+                                    <div id="lobbyMdPicker" class="lobby-md-picker" data-testid="lobby-md-picker" hidden>
+                                        <div class="lobby-md-picker__head">
+                                            <button id="lobbyMdPickerBack" class="lobby-md-back" type="button" data-testid="lobby-md-picker-back" aria-label="Volver">
+                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="15 18 9 12 15 6"/>
+                                                </svg>
+                                                <span>Volver</span>
+                                            </button>
+                                            <span id="lobbyMdPickerScope" class="lobby-md-scope">Sala</span>
+                                        </div>
+                                        <div class="lobby-md-picker__intro">
+                                            <strong id="lobbyMdPickerTitle" class="lobby-md-picker__title">Ajuste</strong>
+                                            <p id="lobbyMdPickerHint" class="lobby-md-picker__hint"></p>
+                                        </div>
+                                        <div id="lobbyMdPickerOptions" class="lobby-md-picker__options" role="listbox" aria-label="Opciones del ajuste"></div>
+                                    </div>
+                                </section>
+                            </aside>
+
+                            <div class="lobby-sala-main">
+                                <div id="equiposListaLobby" class="online-equipos online-equipos--lobby" hidden>
+                                    <section class="online-equipo online-equipo--red" data-equipo="red">
+                                        <h3 id="tituloEquipoRojo"><span class="online-equipo__nombre">BOCA JUNIORS</span> <span data-cuenta></span></h3>
+                                        <ul data-lista></ul>
+                                        <button class="online-unirme" data-unirme="red" type="button">Unirme</button>
+                                    </section>
+                                    <section class="online-equipo online-equipo--spec" data-equipo="">
+                                        <h3>ESPECTADORES <span data-cuenta></span></h3>
+                                        <ul data-lista></ul>
+                                        <button class="online-unirme" data-unirme="" type="button">Unirme</button>
+                                    </section>
+                                    <section class="online-equipo online-equipo--blue" data-equipo="blue">
+                                        <h3 id="tituloEquipoAzul"><span class="online-equipo__nombre">RIVER PLATE</span> <span data-cuenta></span></h3>
+                                        <ul data-lista></ul>
+                                        <button class="online-unirme" data-unirme="blue" type="button">Unirme</button>
+                                    </section>
                                 </div>
 
-                                <div id="lobbyReplaySlot" class="lobby-replay-slot" data-testid="lobby-replay-slot" aria-hidden="true">
-                                    <section id="specReplayBox" class="spec-replay" data-testid="spec-replay" aria-label="Repeticiones de goles" hidden>
-                                        <div id="specReplayBody" class="spec-replay__body">
-                                            <div class="spec-replay__stage">
-                                                <canvas id="specReplayCanvas" data-testid="spec-replay-canvas"></canvas>
-                                                <div class="spec-replay__hud-top">
-                                                    <div id="specReplayOverlayInfo" class="spec-replay__overlay" data-testid="spec-replay-overlay">
-                                                        <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
-                                                        <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
+                                <div id="tacticaLobby" class="tactica-lobby" data-testid="tactica-lobby">
+                                    <div id="lobbyTacticaShell" class="lobby-tactica-shell" data-vista="formacion">
+                                        <div class="tactica-cancha-stage">
+                                            <div id="tacticaCancha" class="tactica-cancha" data-testid="tactica-cancha" role="region" aria-label="Pizarra táctica de posiciones">
+                                                <div class="tactica-cancha__cesped" aria-hidden="true"></div>
+                                                <svg class="tactica-cancha__lineas" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                                                    <rect x="26" y="22" width="948" height="456" rx="4" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
+                                                    <line x1="500" y1="22" x2="500" y2="478" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
+                                                    <circle cx="500" cy="250" r="68" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="4"/>
+                                                    <circle cx="500" cy="250" r="5" fill="rgba(255,255,255,0.65)"/>
+                                                    <rect x="26" y="130" width="118" height="240" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="3.5"/>
+                                                    <rect x="856" y="130" width="118" height="240" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="3.5"/>
+                                                    <rect x="4" y="180" width="22" height="140" fill="rgba(244,63,94,0.18)" stroke="rgba(255,255,255,0.52)" stroke-width="3.5"/>
+                                                    <rect x="974" y="180" width="22" height="140" fill="rgba(56,189,248,0.18)" stroke="rgba(255,255,255,0.52)" stroke-width="3.5"/>
+                                                </svg>
+                                                <div class="tactica-mitad tactica-mitad--red" aria-hidden="true"></div>
+                                                <div class="tactica-mitad tactica-mitad--blue" aria-hidden="true"></div>
+
+                                                <div class="tactica-pitch-corner tactica-pitch-corner--red">
+                                                    <div class="tactica-pitch-team tactica-pitch-team--red">
+                                                        <img id="tacticaEscudoRojo" class="tactica-pitch-team__crest" alt="Escudo local">
+                                                        <span id="tacticaNombreRojo" class="tactica-pitch-team__nombre">BOCA JUNIORS</span>
+                                                        <span id="tacticaCuentaRojo" class="tactica-team-cuenta">0</span>
                                                     </div>
-                                                    <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>← Formaciones</button>
-                                                    <div class="spec-replay__top-actions">
-                                                        <button id="specReplayAmpliar" class="spec-replay__iconbtn spec-replay__stage-expand" type="button" data-testid="spec-replay-expand" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
+                                                    <button id="tacticaUnirmeRojo" class="online-mini tactica-join-btn" type="button" data-tactica-unirme="red">Unirme</button>
+                                                </div>
+
+                                                <div class="tactica-pitch-center-top">
+                                                    <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido" hidden>▶ Ver repeticiones</button>
+                                                </div>
+
+                                                <div class="tactica-pitch-corner tactica-pitch-corner--blue">
+                                                    <button id="tacticaUnirmeAzul" class="online-mini tactica-join-btn" type="button" data-tactica-unirme="blue">Unirme</button>
+                                                    <div class="tactica-pitch-team tactica-pitch-team--blue">
+                                                        <span id="tacticaCuentaAzul" class="tactica-team-cuenta">0</span>
+                                                        <span id="tacticaNombreAzul" class="tactica-pitch-team__nombre">RIVER PLATE</span>
+                                                        <img id="tacticaEscudoAzul" class="tactica-pitch-team__crest" alt="Escudo visitante">
                                                     </div>
                                                 </div>
-                                                <div class="spec-replay__controls">
-                                                    <button id="specReplayPrev" class="spec-replay__nav" type="button" aria-label="Gol anterior" data-testid="spec-replay-prev">◀ Anterior</button>
-                                                    <button id="specReplayPlayPause" class="spec-replay__playbtn" type="button" aria-label="Pausar repetición" data-testid="spec-replay-play">⏸</button>
-                                                    <button id="specReplayNext" class="spec-replay__nav" type="button" aria-label="Siguiente gol" data-testid="spec-replay-next">Siguiente ▶</button>
+
+                                                <div class="tactica-formacion-picker tactica-formacion-picker--red">
+                                                    <div class="tactica-formacion-controls">
+                                                        <button id="btnFormacionRojo" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionRojo" data-testid="btn-formacion-red">
+                                                            <span>Formación</span>
+                                                            <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <polyline points="6 9 12 15 18 9"/>
+                                                            </svg>
+                                                        </button>
+                                                        <button id="btnBloquearFormacionRojo" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-red" aria-pressed="false" hidden>
+                                                            <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                                <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                            </svg>
+                                                            <span>Libre</span>
+                                                        </button>
+                                                    </div>
+                                                    <div id="menuFormacionRojo" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo local" data-testid="menu-formacion-red" hidden></div>
+                                                </div>
+
+                                                <div class="tactica-formacion-picker tactica-formacion-picker--blue">
+                                                    <div class="tactica-formacion-controls">
+                                                        <button id="btnBloquearFormacionAzul" class="tactica-lock-btn" type="button" data-testid="btn-bloquear-formacion-blue" aria-pressed="false" hidden>
+                                                            <svg class="ui-svg ui-svg--lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                                <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                            </svg>
+                                                            <span>Libre</span>
+                                                        </button>
+                                                        <button id="btnFormacionAzul" class="tactica-formacion-btn" type="button" aria-expanded="false" aria-controls="menuFormacionAzul" data-testid="btn-formacion-blue">
+                                                            <span>Formación</span>
+                                                            <svg class="ui-svg ui-svg--chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <polyline points="6 9 12 15 18 9"/>
+                                                            </svg>
+                                                        </button>
+                                                    </div>
+                                                    <div id="menuFormacionAzul" class="tactica-formacion-menu" role="menu" aria-label="Formaciones equipo visitante" data-testid="menu-formacion-blue" hidden></div>
+                                                </div>
+
+                                                <div class="tactica-pitch-center-bottom">
+                                                    <button id="btnSoloAdminEquipos" class="tactica-admin-lock-btn" type="button" data-tip-key="equipos" data-testid="btn-solo-admin-equipos" aria-pressed="false" hidden>
+                                                        <svg class="ui-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                            <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                        </svg>
+                                                        <span>Equipos libres</span>
+                                                    </button>
+                                                </div>
+
+                                                <div id="tacticaLiderBanner" class="tactica-lider-banner" role="alertdialog" aria-live="assertive" data-testid="tactica-lider-banner" hidden>
+                                                    <span class="tactica-lider-banner__icono" aria-hidden="true">
+                                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                                                            <rect x="3" y="4.5" width="18" height="15" rx="4" fill="#fbbf24" stroke="#09061b" stroke-width="1.6"/>
+                                                            <path d="M15.2 9.1 A3.8 3.8 0 1 0 15.2 14.9" stroke="#09061b" stroke-width="2.5" stroke-linecap="round"/>
+                                                        </svg>
+                                                    </span>
+                                                    <span id="tacticaLiderBannerTexto" class="tactica-lider-banner__texto">Hacé clic en un compañero de tu equipo para asignarle el puesto de líder antes de salir.</span>
+                                                    <button id="btnCancelarNuevoLider" class="tactica-lider-banner__cancelar" type="button" data-testid="btn-cancelar-nuevo-lider">Cancelar</button>
+                                                </div>
+
+                                                <div id="tacticaPreviewDots" class="tactica-preview-dots" aria-hidden="true"></div>
+                                                <div id="tacticaTokens" class="tactica-tokens"></div>
+                                            </div>
+                                            <div id="tacticaAccionMenu" class="tactica-accion-menu" role="menu" aria-label="Acciones de jugador" data-testid="tactica-accion-menu" hidden></div>
+                                        </div>
+
+                                        <div id="lobbyReplaySlot" class="lobby-replay-slot" data-testid="lobby-replay-slot" aria-hidden="true">
+                                            <section id="specReplayBox" class="spec-replay" data-testid="spec-replay" aria-label="Repeticiones de goles" hidden>
+                                                <div id="specReplayBody" class="spec-replay__body">
+                                                    <div class="spec-replay__stage">
+                                                        <canvas id="specReplayCanvas" data-testid="spec-replay-canvas"></canvas>
+                                                        <div class="spec-replay__hud-top">
+                                                            <div id="specReplayOverlayInfo" class="spec-replay__overlay" data-testid="spec-replay-overlay">
+                                                                <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
+                                                                <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
+                                                            </div>
+                                                            <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>← Formaciones</button>
+                                                            <div class="spec-replay__top-actions">
+                                                                <button id="specReplayAmpliar" class="spec-replay__iconbtn spec-replay__stage-expand" type="button" data-testid="spec-replay-expand" title="Ver en pantalla completa" aria-label="Ver repetición en pantalla completa">⤢</button>
+                                                            </div>
+                                                        </div>
+                                                        <div class="spec-replay__controls">
+                                                            <button id="specReplayPrev" class="spec-replay__nav" type="button" aria-label="Gol anterior" data-testid="spec-replay-prev">◀ Anterior</button>
+                                                            <button id="specReplayPlayPause" class="spec-replay__playbtn" type="button" aria-label="Pausar repetición" data-testid="spec-replay-play">⏸</button>
+                                                            <button id="specReplayNext" class="spec-replay__nav" type="button" aria-label="Siguiente gol" data-testid="spec-replay-next">Siguiente ▶</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </section>
+                                        </div>
+                                    </div>
+
+                                    <section id="tacticaBanco" class="tactica-banco" data-testid="tactica-banco" aria-label="Banco de suplentes">
+                                        <img class="tactica-banco__bg-img" src="/img/banco-suplentes.jpg" alt="" aria-hidden="true" referrerpolicy="no-referrer">
+                                        <div class="tactica-banco__scrim" aria-hidden="true"></div>
+                                        <div class="tactica-banco__head">
+                                            <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
+                                            <div class="tactica-banco__acciones">
+                                                <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
+                                                <div id="tacticaSolicitarEquipos" class="tactica-banco__solicitar" data-testid="tactica-solicitar-equipos" hidden>
+                                                    <button id="btnSolicitarRojo" class="tactica-solicitar-btn tactica-solicitar-btn--red" type="button" data-solicitar-equipo="red" data-testid="btn-solicitar-red">Solicitar</button>
+                                                    <button id="btnSolicitarAzul" class="tactica-solicitar-btn tactica-solicitar-btn--blue" type="button" data-solicitar-equipo="blue" data-testid="btn-solicitar-blue">Solicitar</button>
                                                 </div>
                                             </div>
                                         </div>
+                                        <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
                                     </section>
                                 </div>
                             </div>
-
-                            <section id="tacticaBanco" class="tactica-banco" data-testid="tactica-banco" aria-label="Banco de suplentes">
-                                <div class="tactica-banco__head">
-                                    <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
-                                    <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
-                                    <div id="tacticaSolicitarEquipos" class="tactica-banco__solicitar" data-testid="tactica-solicitar-equipos" hidden>
-                                        <button id="btnSolicitarRojo" class="tactica-solicitar-btn tactica-solicitar-btn--red" type="button" data-solicitar-equipo="red" data-testid="btn-solicitar-red">Solicitar</button>
-                                        <button id="btnSolicitarAzul" class="tactica-solicitar-btn tactica-solicitar-btn--blue" type="button" data-solicitar-equipo="blue" data-testid="btn-solicitar-blue">Solicitar</button>
-                                    </div>
-                                </div>
-                                <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
-                            </section>
                         </div>
-
-                        <div class="lobby-bottom-grid">
-                            <article id="cardPuntuacionRojo" class="lobby-score-card lobby-score-card--red" aria-label="Puntuación Boca Juniors">
-                                <h3 id="tituloPuntuacionRojo">Puntuación Boca Juniors</h3>
-                                <div id="puntuacionRojo" class="lobby-score-list">
-                                    <p class="lobby-score-empty">Sin partido anterior todavía.</p>
-                                </div>
-                            </article>
-
-                            <div class="lobby-center-actions">
-                                <div class="lobby-play-row">
-                                    <button id="iniciarDetener" class="ssf-button ssf-button-primary lobby-play-btn" type="button" data-start="true">PLAY</button>
-                                    <button id="btnPractica" class="ssf-button lobby-practice-btn" type="button" title="Entrar a practicar libremente en el estadio elegido">PRÁCTICA</button>
-                                </div>
-                                <div class="lobby-matchup-bar">
-                                    <div class="lobby-matchup-main">
-                                        <button id="btnEscudoRojo" class="club-shield-btn" type="button" aria-label="Elegir club Boca Juniors" title="Elegir club">
-                                            <img id="imgEscudoRojo" alt="Escudo local">
-                                            <span id="siglaEscudoRojo" class="club-shield-sigla">BOC</span>
-                                        </button>
-                                        <div class="lobby-matchup-score">
-                                            <span id="lobbyGolesRojo">0</span>
-                                            <span class="lobby-matchup-sep">-</span>
-                                            <span id="lobbyGolesAzul">0</span>
-                                        </div>
-                                        <button id="btnEscudoAzul" class="club-shield-btn" type="button" aria-label="Elegir club River Plate" title="Elegir club">
-                                            <img id="imgEscudoAzul" alt="Escudo visitante">
-                                            <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
-                                        </button>
-                                    </div>
-                                    <div id="lobbyGolesLista" class="lobby-matchup-goles lobby-matchup-goles--vacio" data-testid="lobby-goles">
-                                        <span class="lobby-matchup-goles__vacio">Sin goles en el historial</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <article id="cardPuntuacionAzul" class="lobby-score-card lobby-score-card--blue" aria-label="Puntuación River Plate">
-                                <h3 id="tituloPuntuacionAzul">Puntuación River Plate</h3>
-                                <div id="puntuacionAzul" class="lobby-score-list">
-                                    <p class="lobby-score-empty">Sin partido anterior todavía.</p>
-                                </div>
-                            </article>
-                        </div>
-                        <p id="infoNoAdmin" class="online-nota" hidden>El admin elige los equipos, el estadio y arranca el partido.</p>
                     </section>
 
                     <!-- ========================= -->
@@ -551,8 +660,7 @@
                                     <div class="config-toggles-row">
                                         <label class="online-check" title="Agarrar un poder nuevo se suma a los que ya tenés"><input id="cfgCombinar" type="checkbox"> Combinar poderes</label>
                                         <label class="online-check"><input id="cfgBloqueo" type="checkbox"> Solo el admin arma equipos</label>
-                                        <label class="online-check" title="Mostrar repeticiones automáticas después de cada gol"><input id="cfgReplays" type="checkbox" checked> Replays de goles</label>
-                                        <label class="online-check" title="Mostrar tabla de puntos, MVP y goles al terminar el partido"><input id="cfgResumen" type="checkbox" checked> Resumen del partido</label>
+                                        <label class="online-check" title="Mostrar repeticiones automáticas después de cada gol (configuración de sala)"><input id="cfgReplays" type="checkbox" checked> Replays de goles</label>
                                     </div>
                                 </div>
                             </article>
@@ -593,12 +701,24 @@
                                         <label for="cfgExtrapolacion" title="Adelanta lo que ves para compensar el ping">Extrapolación (ms)</label>
                                         <input id="cfgExtrapolacion" type="number" min="0" max="200" step="10" value="0">
                                     </div>
+                                    <div class="config-toggles-row">
+                                        <label class="online-check" title="Mostrar puntos, MVP y resumen al terminar el partido (preferencia personal)"><input id="cfgResumen" type="checkbox" checked> Resúmenes del partido</label>
+                                    </div>
                                     <p class="config-keys-strip">Moverse: WASD / Flechas · Patear: Espacio / X · Pelota práctica: Q · Chat: Enter · Pausa: Esc</p>
                                 </div>
                             </article>
                         </div>
                     </section>
 
+                </div>
+
+                <div id="lobbySettingTip" class="lobby-setting-tip" role="tooltip" data-testid="lobby-setting-tip" hidden>
+                    <div class="lobby-setting-tip__head">
+                        <strong id="lobbySettingTipTitle" class="lobby-setting-tip__title"></strong>
+                        <span id="lobbySettingTipScope" class="lobby-setting-tip__scope"></span>
+                    </div>
+                    <p id="lobbySettingTipDesc" class="lobby-setting-tip__desc"></p>
+                    <span id="lobbySettingTipMeta" class="lobby-setting-tip__meta"></span>
                 </div>
 
                 <div id="cartelGol" class="online-cartel" hidden></div>

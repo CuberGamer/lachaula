@@ -68,9 +68,14 @@ test('La Bombonera incluye espectadores en bandejas curvas y en los palcos VIP i
     assert.ok(zonas.has('palco'), 'Debe poblar los palcos VIP inferiores');
 });
 
-test('estadios circulares y ovalados (Monumental y Maracana) nunca superponen la cancha ni arcos sobre las tribunas', () => {
+test('Monumental y Maracana redisenados conservan tribunas envolventes pegadas sin superponer cancha ni arcos', () => {
+    const bombonera = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_bombonera');
     for (const id of ['estadio_monumental', 'estadio_maracana']) {
         const base = Clubes.ESTADIOS_CLUBES.find(e => e.id === id);
+        assert.equal(base.width, bombonera.width, `${id} debe compartir ancho base con el resto`);
+        assert.equal(base.height, bombonera.height, `${id} debe compartir alto base con el resto`);
+        assert.ok(EstadiosArte.obtenerColorExterior(base), `${id} debe exponer color exterior para llenar viewport`);
+
         for (const tamId of ['1v1', '5v5', '8v8', '11v11']) {
             const tam = Clubes.obtenerTamanoJugadores(tamId);
             const dims = Clubes.calcularDimensionesMapa(base, tam);
@@ -86,22 +91,21 @@ test('estadios circulares y ovalados (Monumental y Maracana) nunca superponen la
                 escala
             });
 
-            const ovalo = EstadiosArte.calcularOvaloSeguro(mapa, escala);
-            assert.ok(ovalo.rxOut - ovalo.rxIn >= 20 * escala, `${id} (${tamId}) debe conservar profundidad de tribuna horizontal`);
-            assert.ok(ovalo.ryOut - ovalo.ryIn >= 16 * escala, `${id} (${tamId}) debe conservar profundidad de tribuna vertical`);
+            const { espectadores } = EstadiosArte.generarEspectadores(mapa);
+            assert.ok(espectadores.length >= 140, `${id} (${tamId}) debe poblar tribunas (${espectadores.length})`);
+            const zonas = new Set(espectadores.map(e => e.zona));
+            assert.ok(zonas.has('norte') && zonas.has('sur'), `${id} (${tamId}) debe poblar laterales norte y sur`);
+            assert.ok(zonas.has('izq') && zonas.has('der'), `${id} (${tamId}) debe poblar cabeceras izquierda y derecha`);
 
-            const apron = 14 * escala;
-            const esquinas = [
-                [mapa.field.left - apron, mapa.field.top - apron],
-                [mapa.field.right + apron, mapa.field.top - apron],
-                [mapa.field.left - apron, mapa.field.bottom + apron],
-                [mapa.field.right + apron, mapa.field.bottom + apron],
-                [mapa.field.left - mapa.profundidadArco, mapa.goalTop],
-                [mapa.field.right + mapa.profundidadArco, mapa.goalBottom]
-            ];
-            for (const [px, py] of esquinas) {
-                const norm = ((px - ovalo.cx) / ovalo.rxIn) ** 2 + ((py - ovalo.cy) / ovalo.ryIn) ** 2;
-                assert.ok(norm < 1, `${id} (${tamId}) punto (${px.toFixed(1)},${py.toFixed(1)}) superpone el anillo interior (${norm.toFixed(3)})`);
+            for (const p of espectadores) {
+                const enCesped = p.x >= mapa.field.left && p.x <= mapa.field.right
+                    && p.y >= mapa.field.top && p.y <= mapa.field.bottom;
+                assert.equal(enCesped, false, `${id} (${tamId}) espectador invadio el cesped`);
+                const enArcoIzq = p.x >= mapa.field.left - mapa.profundidadArco && p.x <= mapa.field.left
+                    && p.y >= mapa.goalTop && p.y <= mapa.goalBottom;
+                const enArcoDer = p.x >= mapa.field.right && p.x <= mapa.field.right + mapa.profundidadArco
+                    && p.y >= mapa.goalTop && p.y <= mapa.goalBottom;
+                assert.equal(enArcoIzq || enArcoDer, false, `${id} (${tamId}) espectador invadio un arco`);
             }
         }
     }

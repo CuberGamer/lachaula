@@ -441,12 +441,14 @@ function asegurarHost(room) {
 }
 
 function equipoAutomatico(room) {
+    const bloqueo = (room && room.bloqueoFormacionEquipo) || {};
     const rojos = room.jugadores.filter(j => j.equipo === 'red').length;
     const azules = room.jugadores.filter(j => j.equipo === 'blue').length;
     const maxPorEquipo = room.maxJugadores > 0 ? Math.floor(room.maxJugadores / 2) : Infinity;
-    if (rojos <= azules && rojos < maxPorEquipo) return 'red';
-    if (azules < maxPorEquipo) return 'blue';
-    if (rojos < maxPorEquipo) return 'red';
+    const redLibre = !bloqueo.red && rojos < maxPorEquipo;
+    const blueLibre = !bloqueo.blue && azules < maxPorEquipo;
+    if (redLibre && (!blueLibre || rojos <= azules)) return 'red';
+    if (blueLibre) return 'blue';
     return null;
 }
 
@@ -1117,12 +1119,6 @@ io.on('connection', (socket) => {
         if (data.replaysActivos !== undefined) {
             room.config.replaysActivos = !!data.replaysActivos;
         }
-        if (data.resumenActivo !== undefined) {
-            room.config.resumenActivo = !!data.resumenActivo;
-            if (!room.config.resumenActivo) {
-                room.ultimoResultado = null;
-            }
-        }
         if (data.privada !== undefined) {
             room.privada = !!data.privada;
         }
@@ -1369,7 +1365,7 @@ io.on('connection', (socket) => {
         }
 
         if (data.ultimoResultado !== undefined) {
-            if (room.config.resumenActivo === false || data.ultimoResultado === null) {
+            if (data.ultimoResultado === null) {
                 room.ultimoResultado = null;
             } else if (typeof data.ultimoResultado === 'object') {
                 room.ultimoResultado = data.ultimoResultado;

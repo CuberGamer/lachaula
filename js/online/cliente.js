@@ -29,6 +29,7 @@
     const CLAVE_AVATAR = 'lachaula_avatar';
     const CLAVE_ZOOM = 'lachaula_zoom';
     const CLAVE_EXTRAPOLACION = 'lachaula_extrapolacion';
+    const CLAVE_RESUMEN = 'lachaula_resumen';
     const MS_TICK = 1000 / 60;
 
     /*
@@ -36,7 +37,7 @@
      * canchas grandes 4v4+ siguen a tu jugador con minimapa estilo FIFA).
      */
     const NOMBRE_ZOOM = window.CamaraOnline ? window.CamaraOnline.NOMBRE_ZOOM : {
-        0: 'Automático', 1: 'Cancha entera', 2: 'Zoom 2', 3: 'Zoom 3',
+        0: 'Automático', 1: 'Estadio completo', 2: 'Zoom 2', 3: 'Zoom 3',
         4: 'Zoom 4', 5: 'Zoom 5', 6: 'Zoom 6', 7: 'Zoom 7 (máximo)'
     };
     // Extrapolación como en HaxBall: de 0 a 200 ms.
@@ -75,6 +76,7 @@
         bits: 0,
         panelVisible: true,
         tabActiva: 'sala',
+        modalEstadiosAbierto: false,
         chat: window.ChatEstadoOnline ? window.ChatEstadoOnline.crearEstadoChat() : {
             abierto: false,
             porAtajo: false,
@@ -126,6 +128,14 @@
             idleClave: ''
         },
         lobbyVistaPostPartido: 'formacion',
+        puntosAnim: {
+            claveVista: '',
+            raf: 0,
+            mvpTimer: 0,
+            enCurso: false,
+            mvpCelebrandoId: null,
+            mvpCelebrandoHasta: 0
+        },
         pendienteNuevoLider: null
     };
     estado.zoomNivel = leerNumeroGuardado(CLAVE_ZOOM, 0, 0, 7);
@@ -327,6 +337,641 @@
             mainCircle.style.borderColor = 'rgba(255,255,255,0.16)';
             if (jerseyLabel) jerseyLabel.textContent = 'Camiseta del equipo';
         }
+        actualizarDorsalRapidoLobby();
+    }
+
+    function resumenJugadorActivo() {
+        try {
+            return localStorage.getItem(CLAVE_RESUMEN) !== '0';
+        } catch {
+            return true;
+        }
+    }
+
+    function guardarResumenJugador(activo) {
+        const val = !!activo;
+        try {
+            localStorage.setItem(CLAVE_RESUMEN, val ? '1' : '0');
+        } catch {}
+        if ($('cfgResumen')) $('cfgResumen').checked = val;
+        if (estado.sala) {
+            dibujarMatchupClubes(estado.sala);
+            dibujarEquipos(estado.sala);
+            dibujarUltimoResultado(estado.sala);
+            dibujarPreviaLobby(estado.sala);
+        }
+    }
+
+    const DORSALES_RECOMENDADOS = ['10', '9', '7', '11', '8', '1', '5', '6', '2', '3', '4', '14', '17', '19', '20', '21', '22', '23', '30', '99'];
+    let lobbyMdAjusteActivo = null;
+
+    function calcularDorsalesLibres(sala) {
+        const ocupados = new Set();
+        const jugadores = (sala && Array.isArray(sala.jugadores)) ? sala.jugadores : [];
+        jugadores.forEach(j => {
+            if (!j || j.id === estado.tuId) return;
+            const av = recortarAvatar(j.avatar || '');
+            if (av) ocupados.add(av);
+            if (j.numero !== undefined && j.numero !== null && String(j.numero).trim()) {
+                ocupados.add(String(j.numero).trim());
+            }
+        });
+        const libres = [];
+        for (const num of DORSALES_RECOMENDADOS) {
+            if (!ocupados.has(num)) {
+                libres.push(num);
+                if (libres.length >= 5) return libres;
+            }
+        }
+        for (let n = 1; n <= 99 && libres.length < 5; n++) {
+            const s = String(n);
+            if (!ocupados.has(s) && !libres.includes(s)) libres.push(s);
+        }
+        return libres;
+    }
+
+    function actualizarDorsalRapidoLobby() {
+        const preview = $('lobbyDorsalPreview');
+        const input = $('lobbyDorsalInput');
+        const clubLabel = $('lobbyDorsalClub');
+        const presetsBox = $('lobbyDorsalPresets');
+        if (!preview) return;
+        const actual = recortarAvatar($('avatarSala') ? $('avatarSala').value : avatarGuardado());
+        const visibleTxt = actual || numeroAutomaticoPropio();
+        preview.textContent = visibleTxt;
+        if (input && document.activeElement !== input) {
+            input.value = actual;
+            input.placeholder = numeroAutomaticoPropio();
+        }
+        const yo = estado.sala && estado.sala.jugadores.find(j => j.id === estado.tuId);
+        const clubesCfg = (estado.sala && estado.sala.config && estado.sala.config.clubes) || { red: 'boca', blue: 'river' };
+        const equipoEfectivo = (yo && (yo.equipo === 'red' || yo.equipo === 'blue')) ? yo.equipo : 'red';
+        const clubId = clubesCfg[equipoEfectivo] || 'boca';
+        const club = clubId && window.ClubesLaChaula ? window.ClubesLaChaula.obtenerClub(clubId) : null;
+        if (club) {
+            const esBlanca = club.texto === '#0f172a' && club.primario === '#ffffff';
+            preview.style.background = estiloCamisetaClub(club);
+            preview.style.color = esBlanca ? '#0f172a' : '#ffffff';
+            preview.classList.toggle('lobby-md-disc--light', esBlanca);
+            if (clubLabel) clubLabel.textContent = club.nombre;
+        } else {
+            preview.style.background = '#ec4899';
+            preview.style.color = '#ffffff';
+            preview.classList.remove('lobby-md-disc--light');
+            if (clubLabel) clubLabel.textContent = 'Camiseta en cancha';
+        }
+
+        if (presetsBox) {
+            const recomendados = calcularDorsalesLibres(estado.sala);
+            const clave = `${recomendados.join(',')}|${actual}`;
+            if (presetsBox.dataset.renderKey !== clave) {
+                presetsBox.dataset.renderKey = clave;
+                presetsBox.textContent = '';
+                recomendados.forEach(num => {
+                    const btn = crearElemento('button', 'lobby-md-chip', num);
+                    btn.type = 'button';
+                    btn.dataset.lobbyDorsal = num;
+                    btn.title = `Elegir dorsal libre ${num}`;
+                    if (actual === num) btn.classList.add('lobby-md-chip--activo');
+                    btn.addEventListener('click', () => cambiarAvatar(num));
+                    presetsBox.appendChild(btn);
+                });
+                const btnAuto = crearElemento('button', 'lobby-md-chip lobby-md-chip--clear', 'Auto');
+                btnAuto.type = 'button';
+                btnAuto.dataset.lobbyDorsal = '';
+                btnAuto.title = 'Usar número automático';
+                if (!actual) btnAuto.classList.add('lobby-md-chip--activo');
+                btnAuto.addEventListener('click', () => cambiarAvatar(''));
+                presetsBox.appendChild(btnAuto);
+            }
+        }
+    }
+
+    const POWERUP_META_LOBBY = [
+        {
+            id: 'SUPER_KICK',
+            nombre: 'Súper tiro',
+            clase: 'lobby-md-pu-btn--glove',
+            svg: '<svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M11 8 C8 8 6 10.5 6 14 L6 18 C6 21 8.5 23 12 23 L21 23 C24 23 26 21 26 17.5 L26 13 C26 9.5 23.5 7 19.5 7 L14 7 C12 7 11 8 11 8 Z" fill="#b91c1c" stroke="#450a0a" stroke-width="2" stroke-linejoin="round"/><path d="M9 12 C7.5 12 6.5 13.5 6.5 15.5 C6.5 17.5 8 18.5 10.5 18.5" fill="none" stroke="#450a0a" stroke-width="2" stroke-linecap="round"/><rect x="10" y="23" width="12" height="4" rx="1.5" fill="#fecaca" stroke="#450a0a" stroke-width="1.8"/></svg>'
+        },
+        {
+            id: 'BIG',
+            nombre: 'Escudo',
+            clase: 'lobby-md-pu-btn--shield',
+            svg: '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M16 4 L26 8 L26 16 C26 22.5 16 28 16 28 C16 28 6 22.5 6 16 L6 8 Z" fill="#2563eb" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 7 L23 10 L23 16 C23 20.5 16 24.8 16 24.8 Z" fill="#60a5fa" opacity="0.45"/></svg>'
+        },
+        {
+            id: 'SPEED',
+            nombre: 'Rapidez',
+            clase: 'lobby-md-pu-btn--bolt',
+            svg: '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><polygon points="18,3 8,17 15,17 13,29 24,14 17,14" fill="#fef08a" stroke="#78350f" stroke-width="2.2" stroke-linejoin="round"/></svg>'
+        }
+    ];
+
+    function generarClaveFacil() {
+        let pin = '';
+        do {
+            pin = String(1000 + Math.floor(Math.random() * 9000));
+        } while (/^(\d)\1{3}$/.test(pin));
+        return pin;
+    }
+
+    function abrirModalEstadios(abrir) {
+        const proximo = Boolean(abrir);
+        estado.modalEstadiosAbierto = proximo;
+        const modal = $('modalEstadios');
+        if (modal) modal.hidden = !proximo;
+        if ($('tabEstadios')) $('tabEstadios').hidden = !proximo;
+        if (proximo) {
+            ocultarTooltipLobby();
+            if (estado.sala && $('modalEstadiosActual')) {
+                $('modalEstadiosActual').textContent = `En uso: ${(estado.sala.mapa && estado.sala.mapa.name) || 'Cancha'}`;
+            }
+            if (typeof dibujarMiniaturas === 'function') dibujarMiniaturas();
+            if (typeof dibujarPreview === 'function') dibujarPreview(true);
+        }
+    }
+
+    function puedeEditarAjusteLobby(ajuste, sala) {
+        if (!sala) return false;
+        const admin = soyAdmin();
+        if (!admin) return false;
+        const enPartidoReal = !!(sala.partido && !sala.partido.practica);
+        const esHbs = !!(sala.mapa && sala.mapa.hbs);
+        if (ajuste === 'tiempo' || ajuste === 'goles') return !enPartidoReal;
+        if (ajuste === 'poderes') return !enPartidoReal && !esHbs;
+        return false;
+    }
+
+    function puedeAlternarLobby(toggle, sala) {
+        if (!sala) return false;
+        if (toggle === 'resumen') return true;
+        if (!soyAdmin()) return false;
+        return toggle === 'replays' || toggle === 'privacidad' || toggle === 'equipos';
+    }
+
+    function cerrarPickerLobbyMd() {
+        lobbyMdAjusteActivo = null;
+        const card = $('lobbyMatchdayCard');
+        const home = $('lobbyMdHome');
+        const picker = $('lobbyMdPicker');
+        if (card) card.dataset.view = 'home';
+        if (home) home.hidden = false;
+        if (picker) picker.hidden = true;
+    }
+
+    function renderizarPickerLobbyMd(sala) {
+        const card = $('lobbyMatchdayCard');
+        const home = $('lobbyMdHome');
+        const picker = $('lobbyMdPicker');
+        const titleEl = $('lobbyMdPickerTitle');
+        const scopeEl = $('lobbyMdPickerScope');
+        const hintEl = $('lobbyMdPickerHint');
+        const optionsEl = $('lobbyMdPickerOptions');
+        if (!card || !home || !picker || !optionsEl || !lobbyMdAjusteActivo || !sala) {
+            cerrarPickerLobbyMd();
+            return;
+        }
+        if (!puedeEditarAjusteLobby(lobbyMdAjusteActivo, sala)) {
+            cerrarPickerLobbyMd();
+            return;
+        }
+
+        const cfg = sala.config || {};
+        const ajuste = lobbyMdAjusteActivo;
+        card.dataset.view = 'picker';
+        home.hidden = true;
+        picker.hidden = false;
+        optionsEl.textContent = '';
+
+        let titulo = '';
+        let scope = 'Sala';
+        let hint = '';
+        let modoGrid = 'stack';
+
+        if (ajuste === 'tiempo') {
+            titulo = 'Tiempo de partido';
+            hint = 'Duración oficial de cada partido en la sala.';
+            modoGrid = 'grid';
+            const tiempos = Array.isArray(sala.tiempos) && sala.tiempos.length ? sala.tiempos : [1, 2, 3, 5, 7, 10];
+            if (titleEl) titleEl.textContent = titulo;
+            if (scopeEl) { scopeEl.textContent = scope; scopeEl.dataset.scope = 'room'; }
+            if (hintEl) hintEl.textContent = hint;
+            optionsEl.dataset.layout = modoGrid;
+            tiempos.forEach(min => {
+                const activo = Number(cfg.tiempoMin) === Number(min);
+                const btn = crearElemento('button', `lobby-md-opt${activo ? ' lobby-md-opt--activo' : ''}`);
+                btn.type = 'button';
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', String(activo));
+                btn.appendChild(crearElemento('span', 'lobby-md-opt__label', `${min} min`));
+                btn.addEventListener('click', () => {
+                    accion('sala:config', { tiempoMin: Number(min) });
+                    cerrarPickerLobbyMd();
+                });
+                optionsEl.appendChild(btn);
+            });
+            return;
+        }
+
+        if (ajuste === 'goles') {
+            titulo = 'Límite de goles';
+            hint = 'El primero en llegar gana al instante.';
+            modoGrid = 'grid';
+            const goles = Array.isArray(sala.golesValidos) && sala.golesValidos.length ? sala.golesValidos : [0, 1, 3, 5, 7, 10];
+            if (titleEl) titleEl.textContent = titulo;
+            if (scopeEl) { scopeEl.textContent = scope; scopeEl.dataset.scope = 'room'; }
+            if (hintEl) hintEl.textContent = hint;
+            optionsEl.dataset.layout = modoGrid;
+            goles.forEach(g => {
+                const activo = Number(cfg.goles) === Number(g);
+                const btn = crearElemento('button', `lobby-md-opt${activo ? ' lobby-md-opt--activo' : ''}`);
+                btn.type = 'button';
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', String(activo));
+                const label = Number(g) > 0 ? `${g} ${Number(g) === 1 ? 'gol' : 'goles'}` : 'Sin límite';
+                btn.appendChild(crearElemento('span', 'lobby-md-opt__label', label));
+                btn.addEventListener('click', () => {
+                    accion('sala:config', { goles: Number(g) });
+                    cerrarPickerLobbyMd();
+                });
+                optionsEl.appendChild(btn);
+            });
+            return;
+        }
+
+        if (ajuste === 'poderes') {
+            titulo = 'Poderes en cancha';
+            hint = 'Activá o desactivá cada poder y elegí cómo aparecen.';
+            if (titleEl) titleEl.textContent = titulo;
+            if (scopeEl) { scopeEl.textContent = scope; scopeEl.dataset.scope = 'room'; }
+            if (hintEl) hintEl.textContent = hint;
+            optionsEl.dataset.layout = 'powers';
+
+            const modoActual = cfg.potenciadoresModo || (cfg.powerUps ? 'aleatorio' : 'desactivado');
+            const listaActivos = Array.isArray(cfg.potenciadoresActivos)
+                ? cfg.potenciadoresActivos
+                : ['SUPER_KICK', 'BIG', 'SPEED'];
+            const setActivos = new Set(listaActivos);
+
+            const iconosWrap = crearElemento('div', 'lobby-md-pu-icons');
+            iconosWrap.setAttribute('role', 'group');
+            iconosWrap.setAttribute('aria-label', 'Elegir poderes activos');
+
+            POWERUP_META_LOBBY.forEach(pu => {
+                const prendido = modoActual !== 'desactivado' && setActivos.has(pu.id);
+                const btn = crearElemento('button', `lobby-md-pu-btn ${pu.clase}`);
+                btn.type = 'button';
+                btn.dataset.powerup = pu.id;
+                btn.dataset.testid = `lobby-pu-${pu.id.toLowerCase()}`;
+                btn.setAttribute('aria-pressed', String(prendido));
+                btn.innerHTML = `<span class="lobby-md-pu-btn__ico">${pu.svg}</span><span class="lobby-md-pu-btn__lbl">${pu.nombre}</span>`;
+                btn.addEventListener('click', () => {
+                    if (!estado.sala || !puedeEditarAjusteLobby('poderes', estado.sala)) return;
+                    const c = estado.sala.config || {};
+                    const mActual = c.potenciadoresModo || (c.powerUps ? 'aleatorio' : 'desactivado');
+                    const actuales = new Set(Array.isArray(c.potenciadoresActivos) ? c.potenciadoresActivos : ['SUPER_KICK', 'BIG', 'SPEED']);
+                    if (mActual === 'desactivado') {
+                        actuales.add(pu.id);
+                        accion('sala:config', {
+                            potenciadoresActivos: Array.from(actuales),
+                            potenciadoresModo: 'determinado'
+                        });
+                        return;
+                    }
+                    if (actuales.has(pu.id)) actuales.delete(pu.id);
+                    else actuales.add(pu.id);
+                    const nuevaLista = Array.from(actuales);
+                    if (!nuevaLista.length) {
+                        accion('sala:config', { potenciadoresActivos: [], potenciadoresModo: 'desactivado' });
+                    } else {
+                        accion('sala:config', { potenciadoresActivos: nuevaLista });
+                    }
+                });
+                iconosWrap.appendChild(btn);
+            });
+            optionsEl.appendChild(iconosWrap);
+
+            const modosWrap = crearElemento('div', 'lobby-md-pu-modes');
+            modosWrap.setAttribute('role', 'group');
+            modosWrap.setAttribute('aria-label', 'Aparición de poderes');
+            [
+                { id: 'aleatorio', label: 'Aleatorio' },
+                { id: 'determinado', label: 'Fijos' },
+                { id: 'desactivado', label: 'Off' }
+            ].forEach(m => {
+                const activo = modoActual === m.id;
+                const btn = crearElemento('button', `lobby-md-pu-mode${activo ? ' lobby-md-pu-mode--activo' : ''}`, m.label);
+                btn.type = 'button';
+                btn.dataset.pumode = m.id;
+                btn.setAttribute('aria-pressed', String(activo));
+                btn.addEventListener('click', () => {
+                    if (!estado.sala || !puedeEditarAjusteLobby('poderes', estado.sala)) return;
+                    const activos = Array.isArray(estado.sala.config.potenciadoresActivos) ? estado.sala.config.potenciadoresActivos : [];
+                    const payload = { potenciadoresModo: m.id };
+                    if (m.id !== 'desactivado' && activos.length === 0) {
+                        payload.potenciadoresActivos = ['SUPER_KICK', 'BIG', 'SPEED'];
+                    }
+                    accion('sala:config', payload);
+                });
+                modosWrap.appendChild(btn);
+            });
+            optionsEl.appendChild(modosWrap);
+
+            const combOn = !!cfg.combinarPoderes;
+            const btnComb = crearElemento('button', `lobby-md-pu-combine${combOn ? ' lobby-md-pu-combine--on' : ''}`);
+            btnComb.type = 'button';
+            btnComb.disabled = modoActual === 'desactivado';
+            btnComb.dataset.testid = 'lobby-pu-combinar';
+            btnComb.setAttribute('aria-pressed', String(combOn));
+            btnComb.appendChild(crearElemento('span', 'lobby-md-pu-combine__k', 'Combinar poderes'));
+            btnComb.appendChild(crearElemento('strong', 'lobby-md-pu-combine__v', combOn ? 'Activado' : 'Off'));
+            btnComb.addEventListener('click', () => {
+                if (!estado.sala || !puedeEditarAjusteLobby('poderes', estado.sala)) return;
+                accion('sala:config', { combinarPoderes: !estado.sala.config.combinarPoderes });
+            });
+            optionsEl.appendChild(btnComb);
+        }
+    }
+
+    function abrirPickerLobbyMd(ajuste) {
+        if (!estado.sala || !puedeEditarAjusteLobby(ajuste, estado.sala)) return;
+        ocultarTooltipLobby();
+        lobbyMdAjusteActivo = ajuste;
+        renderizarPickerLobbyMd(estado.sala);
+    }
+
+    let lobbyTipTimer = 0;
+    let lobbyTipAnchor = null;
+
+    function datosTooltipLobby(clave, sala) {
+        const cfg = (sala && sala.config) || {};
+        const admin = soyAdmin();
+        const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
+        const mapa = (sala && sala.mapa) || {};
+        switch (clave) {
+            case 'tiempo':
+                return {
+                    titulo: 'Tiempo de partido',
+                    scope: 'Sala',
+                    desc: 'Duración total de cada partido antes del empate o victoria.',
+                    meta: admin
+                        ? (enPartidoReal ? 'No se cambia durante un partido en curso.' : 'Clic para elegir minutos.')
+                        : 'Solo el admin puede modificarlo.'
+                };
+            case 'goles':
+                return {
+                    titulo: 'Límite de goles',
+                    scope: 'Sala',
+                    desc: 'El primer equipo en alcanzar esta cifra gana el partido al instante.',
+                    meta: admin
+                        ? (enPartidoReal ? 'No se cambia durante un partido en curso.' : 'Clic para elegir límite o sin límite.')
+                        : 'Solo el admin puede modificarlo.'
+                };
+            case 'poderes':
+                return {
+                    titulo: 'Poderes en cancha',
+                    scope: 'Sala',
+                    desc: 'Elegí qué potenciadores aparecen (Súper tiro, Escudo, Rapidez), si salen al azar o fijos, y si se combinan.',
+                    meta: mapa.hbs
+                        ? 'Los mapas .hbs usan física clásica sin poderes.'
+                        : (admin ? (enPartidoReal ? 'Esperá a terminar el partido.' : 'Clic para configurar poderes.') : 'Solo el admin puede modificarlo.')
+                };
+            case 'replays':
+                return {
+                    titulo: 'Replays de goles',
+                    scope: 'Sala',
+                    desc: 'Activa o desactiva la repetición automática en cámara lenta tras cada gol para todos.',
+                    meta: admin
+                        ? `Estado actual: ${cfg.replaysActivos !== false ? 'Activados' : 'Desactivados'} · Clic para alternar.`
+                        : 'Ajuste global de la sala (solo admin).'
+                };
+            case 'resumen':
+                return {
+                    titulo: 'Resúmenes de partido',
+                    scope: 'Jugador',
+                    desc: 'Preferencia personal: muestra puntos sobre los jugadores, MVP y goles al finalizar.',
+                    meta: `Solo afecta tu pantalla · ${resumenJugadorActivo() ? 'Activados' : 'Desactivados'} (clic para alternar).`
+                };
+            case 'privacidad':
+                return {
+                    titulo: 'Visibilidad de la sala',
+                    scope: 'Sala',
+                    desc: 'En modo Privada se oculta de la lista pública y genera una contraseña fácil automática.',
+                    meta: admin
+                        ? (sala && sala.privada ? 'Sala privada activa · Clic para volver a Pública.' : 'Sala pública · Clic para hacerla Privada.')
+                        : 'Solo el admin cambia la visibilidad.'
+                };
+            case 'equipos':
+                return {
+                    titulo: 'Armado de equipos',
+                    scope: 'Sala',
+                    desc: 'En "Solo admin" nadie puede entrar ni mover fichas salvo el administrador.',
+                    meta: cfg.equiposBloqueados
+                        ? 'Actualmente bloqueado (solo admin) · Clic para liberar.'
+                        : 'Actualmente libre · Clic para restringir solo al admin.'
+                };
+            case 'estadio':
+                return {
+                    titulo: 'Estadios y canchas',
+                    scope: 'Sala',
+                    desc: 'Abrí el selector completo para cambiar entre estadios de clubes, canchas clásicas, futsal o mapas .hbs.',
+                    meta: admin ? 'Clic para elegir estadio o cancha.' : 'Clic para explorar y recomendar estadios.'
+                };
+            default:
+                return null;
+        }
+    }
+
+    function ocultarTooltipLobby() {
+        clearTimeout(lobbyTipTimer);
+        lobbyTipTimer = 0;
+        lobbyTipAnchor = null;
+        const tip = $('lobbySettingTip');
+        if (tip) tip.hidden = true;
+    }
+
+    function mostrarTooltipLobby(anchor) {
+        const tip = $('lobbySettingTip');
+        if (!tip || !anchor || !estado.sala || !estado.panelVisible) return;
+        const clave = anchor.dataset.tipKey;
+        const info = datosTooltipLobby(clave, estado.sala);
+        if (!info) return;
+
+        if ($('lobbySettingTipTitle')) $('lobbySettingTipTitle').textContent = info.titulo;
+        if ($('lobbySettingTipScope')) {
+            $('lobbySettingTipScope').textContent = info.scope;
+            $('lobbySettingTipScope').dataset.scope = info.scope === 'Jugador' ? 'player' : 'room';
+        }
+        if ($('lobbySettingTipDesc')) $('lobbySettingTipDesc').textContent = info.desc;
+        if ($('lobbySettingTipMeta')) $('lobbySettingTipMeta').textContent = info.meta;
+
+        tip.hidden = false;
+        const rect = anchor.getBoundingClientRect();
+        const tipRect = tip.getBoundingClientRect();
+        const pad = 10;
+        const cardEl = anchor.closest('#lobbyMatchdayCard');
+        let left = (cardEl ? cardEl.getBoundingClientRect().right : rect.right) + 10;
+        let top = rect.top + (rect.height - tipRect.height) / 2;
+
+        if (clave === 'equipos' || left + tipRect.width > window.innerWidth - pad) {
+            left = rect.left + (rect.width - tipRect.width) / 2;
+            top = rect.top - tipRect.height - 10;
+            if (top < pad) top = rect.bottom + 10;
+        }
+        left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+        top = Math.max(pad, Math.min(window.innerHeight - tipRect.height - pad, top));
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+    }
+
+    function iniciarTooltipsLobby() {
+        document.querySelectorAll('[data-tip-key]').forEach(el => {
+            el.addEventListener('pointerenter', () => {
+                clearTimeout(lobbyTipTimer);
+                lobbyTipAnchor = el;
+                lobbyTipTimer = setTimeout(() => {
+                    if (lobbyTipAnchor === el && el.isConnected && !el.hidden) {
+                        mostrarTooltipLobby(el);
+                    }
+                }, 420);
+            });
+            el.addEventListener('pointerleave', ocultarTooltipLobby);
+            el.addEventListener('pointerdown', ocultarTooltipLobby);
+            el.addEventListener('blur', ocultarTooltipLobby);
+        });
+    }
+
+    function dibujarPreviaLobby(sala) {
+        if (!sala || !$('lobbyMatchdayCard')) return;
+        const mapa = sala.mapa || {};
+        const cfg = sala.config || {};
+        const admin = soyAdmin();
+        const clubMapa = (mapa.clubId && window.ClubesLaChaula)
+            ? window.ClubesLaChaula.obtenerClub(mapa.clubId)
+            : null;
+
+        if ($('lobbyEstadioNombre')) {
+            $('lobbyEstadioNombre').textContent = mapa.name || 'Cancha';
+        }
+        if ($('modalEstadiosActual')) {
+            $('modalEstadiosActual').textContent = `En uso: ${mapa.name || 'Cancha'}`;
+        }
+        if ($('lobbyEstadioThumb')) {
+            const thumbSrc = obtenerMiniaturaMapa(mapa);
+            if (thumbSrc) {
+                if ($('lobbyEstadioThumb').getAttribute('src') !== thumbSrc) {
+                    $('lobbyEstadioThumb').src = thumbSrc;
+                }
+                $('lobbyEstadioThumb').alt = `Vista previa de ${mapa.name || 'la cancha'}`;
+                $('lobbyEstadioThumb').hidden = false;
+            } else {
+                $('lobbyEstadioThumb').hidden = true;
+            }
+        }
+        if ($('lobbyEstadioEscudo') && $('lobbyEstadioIcon')) {
+            if (clubMapa) {
+                aplicarEscudoImg($('lobbyEstadioEscudo'), clubMapa);
+                $('lobbyEstadioEscudo').alt = clubMapa.nombre || '';
+                $('lobbyEstadioEscudo').hidden = false;
+                $('lobbyEstadioIcon').setAttribute('hidden', '');
+            } else {
+                $('lobbyEstadioEscudo').hidden = true;
+                $('lobbyEstadioIcon').removeAttribute('hidden');
+            }
+        }
+
+        if ($('lobbyReglaTiempo')) {
+            const mins = Number(cfg.tiempoMin) || 0;
+            $('lobbyReglaTiempo').textContent = mins > 0 ? `${mins} min` : 'Libre';
+        }
+        if ($('lobbyReglaGoles')) {
+            const goles = Number(cfg.goles) || 0;
+            $('lobbyReglaGoles').textContent = goles > 0 ? `${goles}` : '∞';
+        }
+        if ($('lobbyReglaPoderes')) {
+            if (mapa.hbs) {
+                $('lobbyReglaPoderes').textContent = 'HBS';
+            } else {
+                const modoPot = cfg.potenciadoresModo || (cfg.powerUps ? 'aleatorio' : 'desactivado');
+                const activos = Array.isArray(cfg.potenciadoresActivos) ? cfg.potenciadoresActivos : ['SUPER_KICK', 'BIG', 'SPEED'];
+                if (modoPot === 'desactivado' || !activos.length) {
+                    $('lobbyReglaPoderes').textContent = 'Off';
+                } else {
+                    const base = modoPot === 'aleatorio' ? 'Azar' : 'Fijos';
+                    $('lobbyReglaPoderes').textContent = activos.length < 3 ? `${base} ${activos.length}/3` : base;
+                }
+            }
+        }
+
+        const replaysOn = cfg.replaysActivos !== false;
+        if ($('lobbyReglaReplays')) {
+            $('lobbyReglaReplays').textContent = replaysOn ? 'Activos' : 'Off';
+        }
+        if ($('lobbyCfgReplays')) {
+            $('lobbyCfgReplays').dataset.state = replaysOn ? 'on' : 'off';
+        }
+
+        const resumenOn = resumenJugadorActivo();
+        if ($('lobbyReglaResumen')) {
+            $('lobbyReglaResumen').textContent = resumenOn ? 'Activos' : 'Off';
+        }
+        if ($('lobbyCfgResumen')) {
+            $('lobbyCfgResumen').dataset.state = resumenOn ? 'on' : 'off';
+        }
+
+        const privada = !!sala.privada;
+        if ($('lobbyReglaPrivacidad')) {
+            $('lobbyReglaPrivacidad').textContent = privada ? 'Privada' : 'Pública';
+        }
+        if ($('lobbyCfgPrivacidad')) {
+            $('lobbyCfgPrivacidad').dataset.state = privada ? 'locked' : 'open';
+        }
+
+        const passRow = $('lobbyClavePrivadaRow');
+        const passVal = $('lobbyClavePrivadaValor');
+        const passBtn = $('lobbyBtnCopiarClave');
+        if (passRow && passVal) {
+            if (privada) {
+                passRow.hidden = false;
+                if (admin) {
+                    const clave = sala.clave || '';
+                    passVal.textContent = clave || 'Sin clave';
+                    if (passBtn) passBtn.hidden = !clave;
+                } else {
+                    passVal.textContent = sala.conClave ? 'Con clave' : 'Solo link';
+                    if (passBtn) passBtn.hidden = true;
+                }
+            } else {
+                passRow.hidden = true;
+            }
+        }
+
+        const btnSoloAdmin = $('btnSoloAdminEquipos');
+        if (btnSoloAdmin) {
+            const soloAdmin = !!cfg.equiposBloqueados;
+            btnSoloAdmin.hidden = !admin;
+            btnSoloAdmin.setAttribute('aria-pressed', String(soloAdmin));
+            btnSoloAdmin.classList.toggle('tactica-admin-lock-btn--locked', soloAdmin);
+            const spanTxt = btnSoloAdmin.querySelector('span');
+            if (spanTxt) spanTxt.textContent = soloAdmin ? 'Solo admin' : 'Equipos libres';
+            const arco = btnSoloAdmin.querySelector('svg path');
+            if (arco) {
+                arco.setAttribute('d', soloAdmin ? 'M8 11V7.5a4 4 0 0 1 8 0V11' : 'M8 11V7.5a4 4 0 0 1 7.6-1.7');
+            }
+        }
+
+        document.querySelectorAll('#lobbyMatchdayCard [data-md-setting]').forEach(btn => {
+            btn.disabled = !puedeEditarAjusteLobby(btn.dataset.mdSetting, sala);
+        });
+        document.querySelectorAll('#lobbyMatchdayCard [data-md-toggle]').forEach(btn => {
+            btn.disabled = !puedeAlternarLobby(btn.dataset.mdToggle, sala);
+        });
+
+        if (lobbyMdAjusteActivo) {
+            renderizarPickerLobbyMd(sala);
+        }
+        actualizarDorsalRapidoLobby();
     }
 
     function ciclarPresetAvatar(paso) {
@@ -456,18 +1101,18 @@
         if (tipo === 'corona') {
             if (emblema) {
                 svg.append(
-                    svgEl('path', {
-                        d: 'M3.5 16.8 L5.2 7.2 L9.5 11.2 L12 5 L14.5 11.2 L18.8 7.2 L20.5 16.8 Z',
+                    svgEl('rect', {
+                        x: 3, y: 4.5, width: 18, height: 15, rx: 4,
                         fill: '#09061b',
                         stroke: '#09061b',
-                        'stroke-width': 1.4,
-                        'stroke-linejoin': 'round'
+                        'stroke-width': 1.4
                     }),
-                    svgEl('rect', {
-                        x: 4.4, y: 17.6, width: 15.2, height: 2.6, rx: 1,
-                        fill: '#09061b'
-                    }),
-                    svgEl('circle', { cx: 12, cy: 13.4, r: 1.25, fill: '#fde047' })
+                    svgEl('path', {
+                        d: 'M15.2 9.1 A3.8 3.8 0 1 0 15.2 14.9',
+                        stroke: '#fde047',
+                        'stroke-width': 2.5,
+                        'stroke-linecap': 'round'
+                    })
                 );
             } else {
                 svg.setAttribute('stroke', 'currentColor');
@@ -475,43 +1120,27 @@
                 svg.setAttribute('stroke-linecap', 'round');
                 svg.setAttribute('stroke-linejoin', 'round');
                 svg.append(
-                    svgEl('path', { d: 'M3.5 17 L5.2 7.8 L9.5 11.5 L12 5.4 L14.5 11.5 L18.8 7.8 L20.5 17 Z' }),
-                    svgEl('line', { x1: 4.5, y1: 20, x2: 19.5, y2: 20 })
+                    svgEl('rect', { x: 3.2, y: 4.6, width: 17.6, height: 14.8, rx: 3.6 }),
+                    svgEl('path', { d: 'M15 9.2 A3.6 3.6 0 1 0 15 14.8', 'stroke-width': '2.3' })
                 );
             }
             return svg;
         }
 
         if (tipo === 'mvp') {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '1.9');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
             svg.append(
-                svgEl('path', {
-                    d: 'M7 4.5 H17 V10 C17 13.2 14.8 15.6 12 15.6 C9.2 15.6 7 13.2 7 10 Z',
-                    fill: '#09061b',
-                    stroke: '#09061b',
-                    'stroke-width': 1.4,
-                    'stroke-linejoin': 'round'
-                }),
-                svgEl('path', {
-                    d: 'M7 6.2 H4.4 C3.8 6.2 3.5 6.8 3.6 7.5 C4 9.8 5.2 11.2 7.1 11.4',
-                    stroke: '#09061b',
-                    'stroke-width': 1.8,
-                    'stroke-linecap': 'round'
-                }),
-                svgEl('path', {
-                    d: 'M17 6.2 H19.6 C20.2 6.2 20.5 6.8 20.4 7.5 C20 9.8 18.8 11.2 16.9 11.4',
-                    stroke: '#09061b',
-                    'stroke-width': 1.8,
-                    'stroke-linecap': 'round'
-                }),
-                svgEl('path', {
-                    d: 'M12 15.6 V19.2 M8.2 19.6 H15.8',
-                    stroke: '#09061b',
-                    'stroke-width': 2.1,
-                    'stroke-linecap': 'round'
-                }),
+                svgEl('path', { d: 'M7.2 4.6 H16.8 V9.8 C16.8 12.9 14.7 15.2 12 15.2 C9.3 15.2 7.2 12.9 7.2 9.8 Z' }),
+                svgEl('path', { d: 'M7.2 6.4 H4.8 C4.2 6.4 3.9 6.9 4 7.6 C4.3 9.7 5.5 11 7.3 11.2' }),
+                svgEl('path', { d: 'M16.8 6.4 H19.2 C19.8 6.4 20.1 6.9 20 7.6 C19.7 9.7 18.5 11 16.7 11.2' }),
+                svgEl('path', { d: 'M12 15.2 V19.2 M8.4 19.6 H15.6' }),
                 svgEl('polygon', {
-                    points: '12,7 12.9,8.9 15,9.2 13.5,10.6 13.9,12.6 12,11.6 10.1,12.6 10.5,10.6 9,9.2 11.1,8.9',
-                    fill: '#fde047'
+                    points: '12,7.3 12.7,8.9 14.4,9.1 13.1,10.2 13.5,11.9 12,11 10.5,11.9 10.9,10.2 9.6,9.1 11.3,8.9',
+                    fill: 'currentColor',
+                    stroke: 'none'
                 })
             );
             return svg;
@@ -570,30 +1199,29 @@
         if (tipo === 'admin') {
             if (emblema) {
                 svg.append(
-                    svgEl('path', {
-                        d: 'M12 2.4 L19.6 5.6 V11.8 C19.6 16.6 16.3 20.1 12 21.8 C7.7 20.1 4.4 16.6 4.4 11.8 V5.6 Z',
+                    svgEl('circle', {
+                        cx: 12, cy: 7.8, r: 3.8,
                         fill: '#f472b6',
                         stroke: '#09061b',
-                        'stroke-width': 1.7,
-                        'stroke-linejoin': 'round'
+                        'stroke-width': 1.5
                     }),
-                    svgEl('polygon', {
-                        points: '12,6.4 13.4,9.6 16.8,9.9 14.2,12.1 15,15.5 12,13.7 9,15.5 9.8,12.1 7.2,9.9 10.6,9.6',
-                        fill: '#fdf2f8'
+                    svgEl('path', {
+                        d: 'M4.5 19.6 C4.5 15.6 7.7 13.4 12 13.4 C16.3 13.4 19.5 15.6 19.5 19.6',
+                        fill: '#f472b6',
+                        stroke: '#09061b',
+                        'stroke-width': 1.5,
+                        'stroke-linecap': 'round',
+                        'stroke-linejoin': 'round'
                     })
                 );
             } else {
                 svg.setAttribute('stroke', 'currentColor');
-                svg.setAttribute('stroke-width', '2');
+                svg.setAttribute('stroke-width', '2.1');
                 svg.setAttribute('stroke-linecap', 'round');
                 svg.setAttribute('stroke-linejoin', 'round');
                 svg.append(
-                    svgEl('path', { d: 'M12 2.8 L19.2 5.8 V11.6 C19.2 16.1 16.1 19.6 12 21.2 C7.9 19.6 4.8 16.1 4.8 11.6 V5.8 Z' }),
-                    svgEl('polygon', {
-                        points: '12,7.3 13.1,9.8 15.8,10.1 13.7,11.9 14.3,14.6 12,13.1 9.7,14.6 10.3,11.9 8.2,10.1 10.9,9.8',
-                        fill: 'currentColor',
-                        stroke: 'none'
-                    })
+                    svgEl('circle', { cx: 12, cy: 7.8, r: 3.6 }),
+                    svgEl('path', { d: 'M4.8 19.6 C4.8 15.7 7.8 13.6 12 13.6 C16.2 13.6 19.2 15.7 19.2 19.6' })
                 );
             }
             return svg;
@@ -647,7 +1275,7 @@
     function crearBadgeMvp(clase) {
         const badge = crearElemento('span', clase);
         badge.append(
-            crearSvgIcono('mvp', { className: 'ui-svg', size: 11, emblema: true }),
+            crearSvgIcono('mvp', { className: 'ui-svg', size: 11 }),
             crearElemento('span', '', 'MVP')
         );
         return badge;
@@ -911,46 +1539,18 @@
     /* ========================= */
 
     function cambiarTab(tab) {
-        const validas = ['estadios', 'sala', 'config'];
-        const destino = validas.includes(tab) ? tab : 'sala';
-        estado.tabActiva = destino;
-
-        const mapaTabs = {
-            estadios: { pane: $('tabEstadios'), btn: $('navTabEstadios') },
-            sala: { pane: $('tabSala'), btn: $('navTabSala') },
-            config: { pane: $('tabConfig'), btn: $('navTabConfig') }
-        };
-
-        validas.forEach(clave => {
-            const { pane, btn } = mapaTabs[clave];
-            const activo = clave === destino;
-            if (pane) {
-                pane.hidden = !activo;
-                if (activo) {
-                    pane.classList.remove('online-tabpane--animar');
-                    void pane.offsetWidth;
-                    pane.classList.add('online-tabpane--animar');
-                }
-            }
-            if (btn) {
-                btn.classList.toggle('dock-tab--activo', activo);
-                btn.setAttribute('aria-selected', String(activo));
-            }
-        });
-
-        if (destino === 'estadios') {
-            dibujarPreview(true);
+        estado.tabActiva = 'sala';
+        if ($('tabSala')) $('tabSala').hidden = false;
+        if ($('tabConfig')) $('tabConfig').hidden = true;
+        if (tab === 'estadios') {
+            abrirModalEstadios(true);
+            return;
         }
-        if (destino === 'config') {
-            actualizarPreviewAvatar();
+        abrirModalEstadios(false);
+        if (estado.sala) {
+            intentarAnimarPuntosFormacion(estado.sala);
         }
     }
-
-    ['navTabEstadios', 'navTabSala', 'navTabConfig'].forEach(id => {
-        const btn = $(id);
-        if (!btn) return;
-        btn.addEventListener('click', () => cambiarTab(btn.dataset.tab));
-    });
 
     /* ========================= */
     /* ENTRAR / SALIR DE LA SALA */
@@ -1031,9 +1631,14 @@
         }
         cerrarMenuFormacion();
         cerrarMenuAccionTactica();
+        abrirModalEstadios(false);
+        cerrarPickerLobbyMd();
+        ocultarTooltipLobby();
         ocultarStatsJugador();
         estado.pendienteNuevoLider = null;
         estado.lobbyVistaPostPartido = 'formacion';
+        detenerAnimacionPuntosFormacion();
+        estado.puntosAnim.claveVista = '';
         if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
         if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
         sincronizarUiChat();
@@ -1071,6 +1676,87 @@
         }
     });
 
+    if ($('lobbyBtnEstadio')) {
+        $('lobbyBtnEstadio').addEventListener('click', () => abrirModalEstadios(true));
+    }
+    if ($('btnCerrarModalEstadios')) {
+        $('btnCerrarModalEstadios').addEventListener('click', () => abrirModalEstadios(false));
+    }
+    if ($('modalEstadios')) {
+        $('modalEstadios').addEventListener('click', (e) => {
+            if (e.target === $('modalEstadios')) abrirModalEstadios(false);
+        });
+    }
+    document.querySelectorAll('#lobbyMatchdayCard [data-md-setting]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            abrirPickerLobbyMd(btn.dataset.mdSetting);
+        });
+    });
+    document.querySelectorAll('#lobbyMatchdayCard [data-md-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const toggle = btn.dataset.mdToggle;
+            if (!estado.sala || !puedeAlternarLobby(toggle, estado.sala)) return;
+            ocultarTooltipLobby();
+            if (toggle === 'replays') {
+                accion('sala:config', { replaysActivos: !(estado.sala.config.replaysActivos !== false) });
+            } else if (toggle === 'resumen') {
+                guardarResumenJugador(!resumenJugadorActivo());
+            } else if (toggle === 'privacidad') {
+                const seraPrivada = !estado.sala.privada;
+                if (seraPrivada) {
+                    const clave = estado.sala.clave || generarClaveFacil();
+                    accion('sala:config', { privada: true, clave });
+                } else {
+                    accion('sala:config', { privada: false, clave: '' });
+                }
+            }
+        });
+    });
+    if ($('btnSoloAdminEquipos')) {
+        $('btnSoloAdminEquipos').addEventListener('click', () => {
+            if (!estado.sala || !puedeAlternarLobby('equipos', estado.sala)) return;
+            ocultarTooltipLobby();
+            accion('sala:config', { equiposBloqueados: !estado.sala.config.equiposBloqueados });
+        });
+    }
+    if ($('lobbyBtnCopiarClave')) {
+        let timerCopiarClave = 0;
+        $('lobbyBtnCopiarClave').addEventListener('click', async () => {
+            if (!estado.sala || !estado.sala.clave) return;
+            const btn = $('lobbyBtnCopiarClave');
+            try {
+                await navigator.clipboard.writeText(estado.sala.clave);
+                btn.textContent = '✓ Copiado';
+                clearTimeout(timerCopiarClave);
+                timerCopiarClave = setTimeout(() => { btn.textContent = 'Copiar'; }, 1600);
+            } catch {
+                mostrarAviso($('avisoSala'), `Clave de la sala: ${estado.sala.clave}`, 5000);
+            }
+        });
+    }
+    if ($('lobbyMdPickerBack')) {
+        $('lobbyMdPickerBack').addEventListener('click', () => cerrarPickerLobbyMd());
+    }
+    if ($('lobbyDorsalInput')) {
+        let timerDorsalLobby = 0;
+        $('lobbyDorsalInput').addEventListener('input', (e) => {
+            clearTimeout(timerDorsalLobby);
+            const val = e.target.value;
+            timerDorsalLobby = setTimeout(() => {
+                cambiarAvatar(val);
+            }, 260);
+        });
+        $('lobbyDorsalInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(timerDorsalLobby);
+                cambiarAvatar(e.target.value);
+                e.target.blur();
+            }
+        });
+    }
+    iniciarTooltipsLobby();
+
     if ($('btnToggleClave')) {
         $('btnToggleClave').addEventListener('click', () => {
             if (!soyAdmin() || !estado.sala || !estado.sala.conClave) return;
@@ -1106,8 +1792,26 @@
         renderizarRecomendacionChat(estado.sala);
     });
 
-    function anchoCanvasObjetivo(mapa) {
-        return Math.min(Math.max(1, mapa.width), 1440);
+    function dimensionesCanvasViewport(mapa) {
+        const wrap = canvas && canvas.parentElement;
+        const rect = wrap ? wrap.getBoundingClientRect() : null;
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        if (rect && rect.width > 40 && rect.height > 40) {
+            let w = Math.round(rect.width * dpr);
+            let h = Math.round(rect.height * dpr);
+            const maxDim = 1920;
+            if (w > maxDim || h > maxDim) {
+                const factor = maxDim / Math.max(w, h);
+                w = Math.round(w * factor);
+                h = Math.round(h * factor);
+            }
+            return { width: Math.max(320, w), height: Math.max(200, h) };
+        }
+        const baseW = (mapa && mapa.width) || 1036;
+        const baseH = (mapa && mapa.height) || 590;
+        const fallbackW = Math.min(Math.max(640, baseW), 1440);
+        const fallbackH = Math.max(360, Math.round(baseH * (fallbackW / Math.max(1, baseW))));
+        return { width: fallbackW, height: fallbackH };
     }
 
     function actualizarSala(sala) {
@@ -1124,9 +1828,6 @@
 
         if (motorPartido) {
             if (soyHost()) {
-                if (sala.config && sala.config.resumenActivo === false) {
-                    motorPartido.limpiarResultado();
-                }
                 if (motorPartido.estaActivo()) {
                     motorPartido.sincronizarConSala(sala);
                     if (motorPartido.estaActivo()) {
@@ -1138,7 +1839,7 @@
                 } else {
                     detenerTickerHost();
                     const ultimoLocal = motorPartido.obtenerUltimoResultado();
-                    if (ultimoLocal && !sala.ultimoResultado && (!sala.config || sala.config.resumenActivo !== false)) {
+                    if (ultimoLocal && !sala.ultimoResultado) {
                         sala.ultimoResultado = ultimoLocal;
                     }
                 }
@@ -1151,11 +1852,13 @@
         if (mapaAnterior && mapaAnterior !== sala.config.mapaId) {
             estado.mapaPreviewLocalId = null;
         }
+        const dimsCanvas = dimensionesCanvasViewport(sala.mapa);
         if (
             mapaAnterior !== sala.mapa.id
             || mapaAnchoAnterior !== sala.mapa.width
             || mapaAltoAnterior !== sala.mapa.height
-            || canvas.width !== anchoCanvasObjetivo(sala.mapa)
+            || canvas.width !== dimsCanvas.width
+            || canvas.height !== dimsCanvas.height
         ) {
             ajustarCanvas(sala.mapa);
             dibujante.reiniciarEfectos();
@@ -1166,6 +1869,7 @@
         dibujarMatchupClubes(sala);
         dibujarControlesAdmin(sala);
         dibujarUltimoResultado(sala);
+        dibujarPreviaLobby(sala);
         actualizarPreviewAvatar();
         if (!sala.partido) {
             if (!(estado.replay && estado.replay.esHighlightPostPartido)) {
@@ -1180,11 +1884,28 @@
     }
 
     function ajustarCanvas(mapa) {
-        const objetivoW = anchoCanvasObjetivo(mapa);
-        canvas.width = objetivoW;
-        canvas.height = Math.max(1, Math.round(mapa.height * (objetivoW / Math.max(1, mapa.width))));
-        canvas.style.aspectRatio = `${mapa.width} / ${mapa.height}`;
+        const dims = dimensionesCanvasViewport(mapa);
+        if (canvas.width !== dims.width || canvas.height !== dims.height) {
+            canvas.width = dims.width;
+            canvas.height = dims.height;
+            estado.ultimoCanchaIdleClave = '';
+        }
+        canvas.style.aspectRatio = '';
     }
+
+    if (typeof ResizeObserver !== 'undefined' && canvas && canvas.parentElement) {
+        const canchaResizeObserver = new ResizeObserver(() => {
+            if (estado.sala && estado.sala.mapa) {
+                ajustarCanvas(estado.sala.mapa);
+            }
+        });
+        canchaResizeObserver.observe(canvas.parentElement);
+    }
+    window.addEventListener('resize', () => {
+        if (estado.sala && estado.sala.mapa) {
+            ajustarCanvas(estado.sala.mapa);
+        }
+    });
 
     function requiereDesignarNuevoLiderAlSalir(sala, yo, destinoEquipo) {
         if (!sala || !yo) return null;
@@ -1261,7 +1982,7 @@
     }
 
     function puntuacionActivaSala(sala) {
-        if (!sala || (sala.config && sala.config.resumenActivo === false)) return null;
+        if (!sala || !resumenJugadorActivo()) return null;
         if (sala.partido && !sala.partido.practica && sala.partido.puntuacion) {
             return sala.partido.puntuacion;
         }
@@ -1269,6 +1990,154 @@
             return sala.ultimoResultado.puntuacion;
         }
         return null;
+    }
+
+    function obtenerClavePuntuacionPostPartido(sala) {
+        if (!sala || sala.partido || !resumenJugadorActivo()) return '';
+        const res = sala.ultimoResultado;
+        const punt = res && res.puntuacion;
+        if (!punt || !Array.isArray(punt.jugadores) || !punt.jugadores.length) return '';
+        if (res.resultadoId) return `res:${res.resultadoId}`;
+        return `pts:${punt.jugadores.map(j => `${j.id}:${Math.round(Number(j.puntos) || 0)}`).join(',')}`;
+    }
+
+    function buscarPuntosJugador(puntuacion, jugador) {
+        if (!puntuacion || !Array.isArray(puntuacion.jugadores) || !jugador) return null;
+        const porId = puntuacion.jugadores.find(j => j.id && j.id === jugador.id);
+        if (porId && Number.isFinite(Number(porId.puntos))) {
+            return Math.max(0, Math.round(Number(porId.puntos)));
+        }
+        const nombreNorm = String(jugador.nombre || '').trim().toLowerCase();
+        if (!nombreNorm) return null;
+        const porNombre = puntuacion.jugadores.find(j => String(j.nombre || '').trim().toLowerCase() === nombreNorm);
+        if (porNombre && Number.isFinite(Number(porNombre.puntos))) {
+            return Math.max(0, Math.round(Number(porNombre.puntos)));
+        }
+        return null;
+    }
+
+    function detenerAnimacionPuntosFormacion() {
+        const anim = estado.puntosAnim;
+        if (anim.raf) {
+            cancelAnimationFrame(anim.raf);
+            anim.raf = 0;
+        }
+        if (anim.mvpTimer) {
+            clearTimeout(anim.mvpTimer);
+            anim.mvpTimer = 0;
+        }
+        anim.enCurso = false;
+        anim.mvpCelebrandoId = null;
+        anim.mvpCelebrandoHasta = 0;
+        document.querySelectorAll('#tabSala .tactica-token--mvp-celebrando').forEach(el => {
+            el.classList.remove('tactica-token--mvp-celebrando');
+        });
+    }
+
+    function activarCelebracionMvpEnDom(mvpId, duracionMs = 3600) {
+        if (!mvpId) return;
+        const anim = estado.puntosAnim;
+        if (anim.mvpTimer) {
+            clearTimeout(anim.mvpTimer);
+            anim.mvpTimer = 0;
+        }
+        anim.mvpCelebrandoId = mvpId;
+        anim.mvpCelebrandoHasta = performance.now() + duracionMs;
+
+        const salaTab = $('tabSala');
+        if (salaTab) {
+            const tokens = salaTab.querySelectorAll('.tactica-token');
+            tokens.forEach(token => {
+                if (token.dataset.jugadorId === mvpId) {
+                    token.classList.add('tactica-token--mvp-celebrando');
+                }
+            });
+        }
+
+        anim.mvpTimer = setTimeout(() => {
+            anim.mvpTimer = 0;
+            anim.mvpCelebrandoId = null;
+            anim.mvpCelebrandoHasta = 0;
+            document.querySelectorAll('#tabSala .tactica-token--mvp-celebrando').forEach(el => {
+                el.classList.remove('tactica-token--mvp-celebrando');
+            });
+        }, duracionMs);
+    }
+
+    function intentarAnimarPuntosFormacion(sala) {
+        if (!sala || sala.partido) return;
+        if (!estado.panelVisible || estado.tabActiva !== 'sala') return;
+        const tacticaActiva = !(sala.config && sala.config.modoFormacionBeta === false);
+        if (!tacticaActiva) return;
+        const shell = $('lobbyTacticaShell');
+        if (!shell || shell.dataset.vista !== 'formacion') return;
+
+        const clave = obtenerClavePuntuacionPostPartido(sala);
+        if (!clave || estado.puntosAnim.claveVista === clave) return;
+
+        const salaTab = $('tabSala');
+        if (!salaTab) return;
+        const badges = Array.from(salaTab.querySelectorAll('.tactica-token__puntos[data-puntos-objetivo]'));
+        if (!badges.length) return;
+
+        detenerAnimacionPuntosFormacion();
+        estado.puntosAnim.claveVista = clave;
+
+        const puntuacion = puntuacionActivaSala(sala);
+        const mvpId = puntuacion && puntuacion.mvpId && Number(puntuacion.mvpPuntos) > 0
+            ? puntuacion.mvpId
+            : null;
+        const reducirMovimiento = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reducirMovimiento) {
+            badges.forEach(b => {
+                const valEl = b.querySelector('.tactica-token__puntos-val');
+                if (valEl) valEl.textContent = String(Number(b.dataset.puntosObjetivo) || 0);
+            });
+            return;
+        }
+
+        const anim = estado.puntosAnim;
+        anim.enCurso = true;
+        badges.forEach(b => {
+            b.classList.remove('tactica-token__puntos--listo');
+            b.classList.add('tactica-token__puntos--contando');
+            const valEl = b.querySelector('.tactica-token__puntos-val');
+            if (valEl) valEl.textContent = '0';
+        });
+
+        const inicio = performance.now();
+        const duracionMs = 1350;
+
+        const paso = ahora => {
+            if (!anim.enCurso) return;
+            const t = Math.min(1, Math.max(0, (ahora - inicio) / duracionMs));
+            const ease = 1 - Math.pow(1 - t, 3);
+            const liveBadges = salaTab.querySelectorAll('.tactica-token__puntos[data-puntos-objetivo]');
+            liveBadges.forEach(b => {
+                const objetivo = Math.max(0, Number(b.dataset.puntosObjetivo) || 0);
+                const valEl = b.querySelector('.tactica-token__puntos-val');
+                if (valEl) {
+                    valEl.textContent = String(t >= 1 ? objetivo : Math.round(objetivo * ease));
+                }
+            });
+
+            if (t < 1) {
+                anim.raf = requestAnimationFrame(paso);
+                return;
+            }
+
+            anim.raf = 0;
+            anim.enCurso = false;
+            liveBadges.forEach(b => {
+                b.classList.remove('tactica-token__puntos--contando');
+                b.classList.add('tactica-token__puntos--listo');
+            });
+            if (mvpId) {
+                activarCelebracionMvpEnDom(mvpId, 4200);
+            }
+        };
+
+        anim.raf = requestAnimationFrame(paso);
     }
 
     function ocultarStatsJugador() {
@@ -1381,6 +2250,20 @@
         const head = crearElemento('div', 'jst-head');
         const identidad = crearElemento('div', 'jst-identidad');
         const nombreRow = crearElemento('div', 'jst-nombre-row');
+        const lideres = (sala && sala.lideres) || {};
+        const esLiderTip = !!(equipo && lideres[equipo] === jugador.id);
+        if (jugador.admin) {
+            const icoAdm = crearElemento('span', 'tactica-token__rol tactica-token__rol--admin');
+            icoAdm.title = 'Administrador';
+            icoAdm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 12 }));
+            nombreRow.appendChild(icoAdm);
+        }
+        if (esLiderTip) {
+            const icoLid = crearElemento('span', 'tactica-token__rol tactica-token__rol--lider');
+            icoLid.title = 'Líder del equipo';
+            icoLid.appendChild(crearSvgIcono('corona', { className: 'ui-svg', size: 12 }));
+            nombreRow.appendChild(icoLid);
+        }
         nombreRow.appendChild(crearElemento('span', 'jst-nombre', jugador.nombre || 'Jugador'));
         if (resumen.esMvp) {
             nombreRow.appendChild(crearBadgeMvp('jst-mvp'));
@@ -1388,25 +2271,29 @@
         identidad.append(nombreRow, crearElemento('span', 'jst-sub', subEquipo));
 
         const ringWrap = crearElemento('div', 'jst-ring');
-        const ringSvg = crearSvgNs('svg', { viewBox: '0 0 44 44', 'aria-hidden': 'true' });
-        const radio = 18;
+        const ringSvg = crearSvgNs('svg', { viewBox: '0 0 56 56', 'aria-hidden': 'true' });
+        const radio = 23.5;
         const perimetro = 2 * Math.PI * radio;
         ringSvg.appendChild(crearSvgNs('circle', {
-            cx: 22, cy: 22, r: radio,
-            fill: 'none', stroke: 'rgba(255,255,255,0.1)', 'stroke-width': 3.5
+            cx: 28, cy: 28, r: radio,
+            fill: 'none', stroke: 'rgba(255,255,255,0.1)', 'stroke-width': 3
         }));
         ringSvg.appendChild(crearSvgNs('circle', {
-            cx: 22, cy: 22, r: radio,
+            cx: 28, cy: 28, r: radio,
             fill: 'none',
             stroke: resumen.esMvp ? '#fbbf24' : colorAcento,
-            'stroke-width': 3.5,
+            'stroke-width': 3,
             'stroke-linecap': 'round',
             'stroke-dasharray': perimetro.toFixed(1),
             'stroke-dashoffset': (perimetro * (1 - resumen.progresoPuntos)).toFixed(1)
         }));
+        const puntosTxt = String(resumen.stats.puntos);
+        const valClase = puntosTxt.length >= 4
+            ? 'jst-ring__val jst-ring__val--largo'
+            : (puntosTxt.length === 3 ? 'jst-ring__val jst-ring__val--medio' : 'jst-ring__val');
         ringWrap.append(
             ringSvg,
-            crearElemento('span', 'jst-ring__val', String(resumen.stats.puntos)),
+            crearElemento('span', valClase, puntosTxt),
             crearElemento('span', 'jst-ring__lbl', 'PTS')
         );
         head.append(identidad, ringWrap);
@@ -1550,6 +2437,8 @@
         if (eq) {
             const puedoGestionarEquipo = soyLiderDe(eq) || admin;
             const esLiderObjetivo = lideres[eq] === jugador.id;
+            const equipoBloqueado = !!(sala.bloqueoFormacionEquipo && sala.bloqueoFormacionEquipo[eq]);
+            const puedoSacarCompanero = yo.equipo === eq && !yo.bloqueadoTactica && !equipoBloqueado && !esLiderObjetivo;
             const otroEq = eq === 'red' ? 'blue' : 'red';
             const otroNombre = eq === 'red' ? nombreAzul : nombreRojo;
 
@@ -1583,7 +2472,7 @@
                     }
                 });
             }
-            if (puedoGestionarEquipo) {
+            if (puedoGestionarEquipo || puedoSacarCompanero) {
                 acciones.push({
                     id: 'banco',
                     icono: 'banca',
@@ -1592,7 +2481,7 @@
                         if (jugador.id === yo.id) {
                             iniciarCambioEquipoPropio(null);
                         } else if (esLiderObjetivo && !admin) {
-                            avisoActual('Primero elegí otro líder para ese equipo.');
+                            avisoActual('No podés sacar al líder del equipo.');
                         } else {
                             moverJugador(jugador.id, null);
                         }
@@ -1602,20 +2491,37 @@
         } else {
             const solicitoRojo = Array.isArray(solicitudes.red) && solicitudes.red.includes(jugador.id);
             const solicitoAzul = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(jugador.id);
+            const bloqueoEq = sala.bloqueoFormacionEquipo || {};
+            const equiposBloqGlobal = !!(sala.config && sala.config.equiposBloqueados);
+            const puedeSumarCompanero = equipo => !!(
+                yo.equipo === equipo
+                && !yo.bloqueadoTactica
+                && !bloqueoEq[equipo]
+                && !equiposBloqGlobal
+            );
 
             if (jugador.id === yo.id) {
-                acciones.push({
-                    id: 'solicitar-red',
-                    icono: solicitoRojo ? 'equis' : 'solicitar',
-                    etiqueta: solicitoRojo ? `Cancelar pedido (${nombreRojo})` : `Solicitar ${nombreRojo}`,
-                    ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'red' })
-                });
-                acciones.push({
-                    id: 'solicitar-blue',
-                    icono: solicitoAzul ? 'equis' : 'solicitar',
-                    etiqueta: solicitoAzul ? `Cancelar pedido (${nombreAzul})` : `Solicitar ${nombreAzul}`,
-                    ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'blue' })
-                });
+                const maxEq = Number(sala.maxPorEquipo) || 0;
+                const cantRed = sala.jugadores.filter(j => j.equipo === 'red').length;
+                const cantBlue = sala.jugadores.filter(j => j.equipo === 'blue').length;
+                const bloqueadoRed = !!(equiposBloqGlobal || bloqueoEq.red || (maxEq > 0 && cantRed >= maxEq));
+                const bloqueadoBlue = !!(equiposBloqGlobal || bloqueoEq.blue || (maxEq > 0 && cantBlue >= maxEq));
+                if ((!admin && bloqueadoRed) || solicitoRojo) {
+                    acciones.push({
+                        id: 'solicitar-red',
+                        icono: solicitoRojo ? 'equis' : 'solicitar',
+                        etiqueta: solicitoRojo ? `Cancelar pedido (${nombreRojo})` : `Solicitar ${nombreRojo}`,
+                        ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'red' })
+                    });
+                }
+                if ((!admin && bloqueadoBlue) || solicitoAzul) {
+                    acciones.push({
+                        id: 'solicitar-blue',
+                        icono: solicitoAzul ? 'equis' : 'solicitar',
+                        etiqueta: solicitoAzul ? `Cancelar pedido (${nombreAzul})` : `Solicitar ${nombreAzul}`,
+                        ejecutar: () => accion('sala:solicitarEquipo', { equipo: 'blue' })
+                    });
+                }
             }
 
             if (soyLiderDe('red') || admin) {
@@ -1640,6 +2546,13 @@
                         ejecutar: () => moverJugador(jugador.id, 'red')
                     });
                 }
+            } else if (puedeSumarCompanero('red') && jugador.id !== yo.id) {
+                acciones.push({
+                    id: 'sumar-red',
+                    icono: 'sumar',
+                    etiqueta: `Sumar a ${nombreRojo}`,
+                    ejecutar: () => moverJugador(jugador.id, 'red')
+                });
             }
             if (soyLiderDe('blue') || admin) {
                 if (solicitoAzul) {
@@ -1663,6 +2576,13 @@
                         ejecutar: () => moverJugador(jugador.id, 'blue')
                     });
                 }
+            } else if (puedeSumarCompanero('blue') && jugador.id !== yo.id) {
+                acciones.push({
+                    id: 'sumar-blue',
+                    icono: 'sumar',
+                    etiqueta: `Sumar a ${nombreAzul}`,
+                    ejecutar: () => moverJugador(jugador.id, 'blue')
+                });
             }
             if (admin) {
                 acciones.push({
@@ -1794,6 +2714,7 @@
         sala,
         esBanco = false,
         esMvp = false,
+        puntos = null,
         esLider = false,
         esBloqueado = false,
         esLiderElegible = false,
@@ -1816,9 +2737,10 @@
         btn.dataset.equipo = equipo || '';
         if (jugador.admin) btn.dataset.admin = 'true';
 
+        const tienePuntos = Number.isFinite(puntos);
         btn.setAttribute(
             'aria-label',
-            `${jugador.nombre}${jugador.admin ? ', admin' : ''}${esLider ? ', líder' : ''}${esBloqueado ? ', bloqueado' : ''}${esMvp ? ' MVP' : ''}${esBanco ? ' (en el banco)' : ''}${solicitudTexto ? `, solicita ${solicitudTexto}` : ''}`
+            `${jugador.nombre}${jugador.admin ? ', admin' : ''}${esLider ? ', líder' : ''}${esBloqueado ? ', bloqueado' : ''}${esMvp ? ' MVP' : ''}${tienePuntos ? `, ${puntos} puntos` : ''}${esBanco ? ' (en el banco)' : ''}${solicitudTexto ? `, solicita ${solicitudTexto}` : ''}`
         );
 
         const disco = crearElemento('span', 'tactica-token__disco');
@@ -1838,7 +2760,16 @@
 
         const etiqueta = crearElemento('span', 'tactica-token__nombre');
         if (jugador.admin) {
-            etiqueta.appendChild(crearSvgIcono('admin', { className: 'tactica-token__admin', size: 11, emblema: true }));
+            const icoAdm = crearElemento('span', 'tactica-token__rol tactica-token__rol--admin');
+            icoAdm.title = 'Administrador';
+            icoAdm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 12 }));
+            etiqueta.appendChild(icoAdm);
+        }
+        if (esLider) {
+            const icoLid = crearElemento('span', 'tactica-token__rol tactica-token__rol--lider');
+            icoLid.title = 'Líder del equipo';
+            icoLid.appendChild(crearSvgIcono('corona', { className: 'ui-svg', size: 12 }));
+            etiqueta.appendChild(icoLid);
         }
         etiqueta.appendChild(crearElemento('span', 'tactica-token__nombre-txt', jugador.nombre));
         btn.append(disco, etiqueta);
@@ -1851,19 +2782,30 @@
             );
             btn.appendChild(badgeSol);
         }
-        if (esLider) {
-            const badgeLider = crearElemento('span', 'tactica-token__lider');
-            badgeLider.title = 'Líder del equipo';
-            badgeLider.appendChild(crearSvgIcono('corona', { className: 'ui-svg', size: 12, emblema: true }));
-            btn.appendChild(badgeLider);
-        }
         if (esBloqueado) {
             const badgeBloq = crearElemento('span', 'tactica-token__bloqueado');
             badgeBloq.title = 'Bloqueado por el líder o admin';
             badgeBloq.appendChild(crearSvgIcono('candado-cerrado', { className: 'ui-svg', size: 11, emblema: true }));
             btn.appendChild(badgeBloq);
         }
-        if (esMvp) {
+        if (tienePuntos) {
+            const badgePts = crearElemento('span', `tactica-token__puntos${esMvp ? ' tactica-token__puntos--mvp' : ''}`);
+            badgePts.dataset.puntosObjetivo = String(puntos);
+            badgePts.dataset.jugadorId = jugador.id;
+            badgePts.title = esMvp ? `MVP del último partido · ${puntos} pts` : `${puntos} puntos en el último partido`;
+            if (esMvp) {
+                badgePts.appendChild(crearSvgIcono('mvp', { className: 'ui-svg tactica-token__puntos-ico', size: 11 }));
+            }
+            const valorInicial = estado.puntosAnim.enCurso ? 0 : puntos;
+            badgePts.append(
+                crearElemento('span', 'tactica-token__puntos-val', String(valorInicial)),
+                crearElemento('span', 'tactica-token__puntos-lbl', 'pts')
+            );
+            btn.appendChild(badgePts);
+            if (esMvp && estado.puntosAnim.mvpCelebrandoId === jugador.id && performance.now() < estado.puntosAnim.mvpCelebrandoHasta) {
+                btn.classList.add('tactica-token--mvp-celebrando');
+            }
+        } else if (esMvp) {
             btn.appendChild(crearBadgeMvp('tactica-token__mvp'));
         }
 
@@ -2002,7 +2944,7 @@
                 const esLiderEq = !!(yo && lideres[equipo] === yo.id);
                 const estaBloqEq = !!bloqueoFormacionEquipo[equipo];
                 const puedeAlternar = (esLiderEq || admin) && cantidad > 0;
-                const mostrarSoloLectura = !puedeAlternar && estaBloqEq && miEquipo === equipo;
+                const mostrarSoloLectura = !puedeAlternar && estaBloqEq && cantidad > 0;
                 btnLock.hidden = !(puedeAlternar || mostrarSoloLectura);
                 btnLock.disabled = !puedeAlternar || !!pendLider;
                 btnLock.classList.toggle('tactica-lock-btn--locked', estaBloqEq);
@@ -2011,11 +2953,13 @@
                 btnLock.textContent = '';
                 btnLock.append(
                     crearSvgIcono(estaBloqEq ? 'candado-cerrado' : 'candado-abierto', { className: 'ui-svg ui-svg--lock', size: 13 }),
-                    crearElemento('span', '', estaBloqEq ? (mostrarSoloLectura ? 'Solo líder' : 'Bloqueado') : 'Libre')
+                    crearElemento('span', '', estaBloqEq ? 'Bloqueado' : 'Libre')
                 );
                 btnLock.title = puedeAlternar
-                    ? (estaBloqEq ? 'Posiciones bloqueadas: solo el líder puede moverlas (clic para desbloquear)' : 'Bloquear posiciones del equipo (solo líder)')
-                    : 'El líder bloqueó las posiciones de este equipo';
+                    ? (estaBloqEq
+                        ? 'Equipo bloqueado: todo restringido salvo para el líder y el admin (clic para desbloquear)'
+                        : 'Equipo libre: cualquiera puede entrar, mover posiciones (incluido al líder) y sacar compañeros salvo al líder (clic para bloquear)')
+                    : 'Equipo bloqueado: todo restringido salvo para el líder y el admin';
             }
 
             if (!habilitado && formacionMenuAbierto === equipo) {
@@ -2091,7 +3035,8 @@
             }
             const cantEq = eq === 'red' ? rojos.length : azules.length;
             const equipoLleno = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && cantEq >= sala.maxPorEquipo);
-            const puedeDirecto = admin || (!bloqueado && !equipoLleno);
+            const equipoBloqueado = !!bloqueoFormacionEquipo[eq];
+            const puedeDirecto = admin || (!bloqueado && !equipoBloqueado && !equipoLleno);
             if (puedeDirecto) {
                 btn.hidden = false;
                 btn.dataset.modoSolicitar = '0';
@@ -2118,11 +3063,20 @@
         const btnSolRojo = $('btnSolicitarRojo');
         const btnSolAzul = $('btnSolicitarAzul');
         if (boxSolicitar) {
-            boxSolicitar.hidden = !(yo && !miEquipo);
-            if (yo && !miEquipo) {
-                const solRed = Array.isArray(solicitudes.red) && solicitudes.red.includes(yo.id);
-                const solBlue = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(yo.id);
-                if (btnSolRojo) {
+            const enBanco = !!(yo && !miEquipo);
+            const solRed = enBanco && Array.isArray(solicitudes.red) && solicitudes.red.includes(yo.id);
+            const solBlue = enBanco && Array.isArray(solicitudes.blue) && solicitudes.blue.includes(yo.id);
+            const llenoRed = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && rojos.length >= sala.maxPorEquipo);
+            const llenoBlue = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && azules.length >= sala.maxPorEquipo);
+            const bloqRed = !!(bloqueado || bloqueoFormacionEquipo.red || llenoRed);
+            const bloqBlue = !!(bloqueado || bloqueoFormacionEquipo.blue || llenoBlue);
+            const mostrarSolRed = enBanco && ((!admin && bloqRed) || solRed);
+            const mostrarSolBlue = enBanco && ((!admin && bloqBlue) || solBlue);
+
+            boxSolicitar.hidden = !(mostrarSolRed || mostrarSolBlue);
+            if (btnSolRojo) {
+                btnSolRojo.hidden = !mostrarSolRed;
+                if (mostrarSolRed) {
                     btnSolRojo.classList.toggle('tactica-solicitar-btn--activo', solRed);
                     btnSolRojo.textContent = '';
                     btnSolRojo.append(
@@ -2131,7 +3085,10 @@
                     );
                     btnSolRojo.title = solRed ? `Cancelar solicitud a ${clubRed.nombre}` : `Solicitar unirse a ${clubRed.nombre}`;
                 }
-                if (btnSolAzul) {
+            }
+            if (btnSolAzul) {
+                btnSolAzul.hidden = !mostrarSolBlue;
+                if (mostrarSolBlue) {
                     btnSolAzul.classList.toggle('tactica-solicitar-btn--activo', solBlue);
                     btnSolAzul.textContent = '';
                     btnSolAzul.append(
@@ -2143,6 +3100,10 @@
             }
         }
 
+        const mostrarPuntosEnFichas = !sala.partido && !!puntuacion && Array.isArray(puntuacion.jugadores) && puntuacion.jugadores.length > 0;
+        if (sala.partido) {
+            detenerAnimacionPuntosFormacion();
+        }
         contTokens.textContent = '';
         contBanco.textContent = '';
         const agregarEnCancha = (lista, equipo, club) => {
@@ -2157,6 +3118,7 @@
                 const esBloqueado = !!jugador.bloqueadoTactica;
                 const esLiderElegible = !!(pendLider && equipo === pendLider.equipoOrigen && yo && jugador.id !== yo.id);
                 const esClickeable = esLiderElegible;
+                const puntosJugador = mostrarPuntosEnFichas ? buscarPuntosJugador(puntuacion, jugador) : null;
                 const token = crearTokenTactica(jugador, {
                     equipo,
                     club,
@@ -2165,6 +3127,7 @@
                     sala,
                     esBanco: false,
                     esMvp: !!(mvpId && jugador.id === mvpId),
+                    puntos: puntosJugador,
                     esLider,
                     esBloqueado,
                     esLiderElegible,
@@ -2183,14 +3146,17 @@
             contBanco.appendChild(crearElemento('span', 'tactica-banco__vacio', 'Sin jugadores en el banco.'));
         } else {
             const soyLiderDeAlgunEquipo = !!(yo && ((lideres.red === yo.id) || (lideres.blue === yo.id)));
+            const miEquipoLibre = !!(miEquipo && yo && !yo.bloqueadoTactica && !bloqueoFormacionEquipo[miEquipo] && !bloqueado);
+            const hayEquipoLibreParaMi = !bloqueado && (!bloqueoFormacionEquipo.red || !bloqueoFormacionEquipo.blue);
             suplentes.forEach((jugador, idx) => {
-                const puedeArrastrar = !pendLider && (admin || soyLiderDeAlgunEquipo || (jugador.id === estado.tuId && !bloqueado));
+                const puedeArrastrar = !pendLider && (admin || soyLiderDeAlgunEquipo || miEquipoLibre || (jugador.id === estado.tuId && hayEquipoLibreParaMi));
                 const solRed = Array.isArray(solicitudes.red) && solicitudes.red.includes(jugador.id);
                 const solBlue = Array.isArray(solicitudes.blue) && solicitudes.blue.includes(jugador.id);
                 const eqPedidos = [];
                 if (solRed) eqPedidos.push({ eq: 'red', nombre: nombreCortoRojo });
                 if (solBlue) eqPedidos.push({ eq: 'blue', nombre: nombreCortoAzul });
                 const solicitudTexto = eqPedidos.map(p => p.nombre).join('/');
+                const puntosJugador = mostrarPuntosEnFichas ? buscarPuntosJugador(puntuacion, jugador) : null;
 
                 const token = crearTokenTactica(jugador, {
                     equipo: null,
@@ -2200,6 +3166,7 @@
                     sala,
                     esBanco: true,
                     esMvp: !!(mvpId && jugador.id === mvpId),
+                    puntos: puntosJugador,
                     esClickeable: false,
                     solicitudTexto
                 });
@@ -2248,6 +3215,7 @@
         const tacticaActiva = !(sala && sala.config && sala.config.modoFormacionBeta === false);
         const listaBox = $('equiposListaLobby');
         const tacticaLobby = $('tacticaLobby');
+        const tacticaBanco = $('tacticaBanco');
         const shell = $('lobbyTacticaShell');
         const replayBox = $('specReplayBox');
         const replaySlot = $('lobbyReplaySlot');
@@ -2257,6 +3225,7 @@
 
         if (listaBox) listaBox.hidden = tacticaActiva;
         if (tacticaLobby) tacticaLobby.hidden = !tacticaActiva;
+        if (tacticaBanco) tacticaBanco.hidden = !tacticaActiva;
         if (shell) shell.hidden = !tacticaActiva;
 
         if (replayBox && replaySlot && specCol) {
@@ -2317,17 +3286,25 @@
                 item.addEventListener('pointerenter', evento => mostrarStatsJugador(jugador, equipo || null, evento));
                 item.addEventListener('pointermove', evento => posicionarStatsTooltip(evento.clientX, evento.clientY));
                 item.addEventListener('pointerleave', () => ocultarStatsJugador());
+                const lideresLista = sala.lideres || {};
+                const esLiderLista = !!(equipo && lideresLista[equipo] === jugador.id);
                 const etiquetaAvatar = jugador.avatar ? `[${jugador.avatar}] ` : '';
                 const nombre = crearElemento('span', 'online-jugador__nombre');
-                nombre.textContent = `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}`;
+                if (jugador.admin) {
+                    const adm = crearElemento('span', 'tactica-token__rol tactica-token__rol--admin');
+                    adm.title = 'Administrador';
+                    adm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 12 }));
+                    nombre.appendChild(adm);
+                }
+                if (esLiderLista) {
+                    const lid = crearElemento('span', 'tactica-token__rol tactica-token__rol--lider');
+                    lid.title = 'Líder del equipo';
+                    lid.appendChild(crearSvgIcono('corona', { className: 'ui-svg', size: 12 }));
+                    nombre.appendChild(lid);
+                }
+                nombre.appendChild(crearElemento('span', 'online-jugador__nombre-txt', `${equipo ? `${posicion + 1}. ` : ''}${etiquetaAvatar}${jugador.nombre}`));
                 item.appendChild(nombre);
                 if (jugador.id === sala.hostId) item.appendChild(crearElemento('span', 'online-jugador__host', 'HOST'));
-                if (jugador.admin) {
-                    const adm = crearElemento('span', 'online-jugador__admin');
-                    adm.title = 'Administrador';
-                    adm.appendChild(crearSvgIcono('admin', { className: 'ui-svg', size: 13, emblema: true }));
-                    item.appendChild(adm);
-                }
                 if (jugador.escribiendo) {
                     const esc = crearElemento('span', 'online-jugador__escribiendo');
                     esc.title = 'Escribiendo…';
@@ -2354,7 +3331,8 @@
                 lista.appendChild(item);
             });
 
-            const puedeUnirse = yo && (yo.equipo || '') !== equipo && (equipo === '' || admin || !sala.config.equiposBloqueados);
+            const bloqueoEquipoLista = (sala.bloqueoFormacionEquipo && equipo) ? !!sala.bloqueoFormacionEquipo[equipo] : false;
+            const puedeUnirse = yo && (yo.equipo || '') !== equipo && (equipo === '' || admin || (!sala.config.equiposBloqueados && !bloqueoEquipoLista));
             seccion.querySelector('[data-unirme]').hidden = !puedeUnirse;
         });
     }
@@ -2471,8 +3449,8 @@
             $('cfgReplays').disabled = !admin;
         }
         if ($('cfgResumen')) {
-            $('cfgResumen').checked = sala.config.resumenActivo !== false;
-            $('cfgResumen').disabled = !admin;
+            $('cfgResumen').checked = resumenJugadorActivo();
+            $('cfgResumen').disabled = false;
         }
 
         $('cfgModo').disabled = !admin || bloqueadoPorPartido || esHbs;
@@ -2729,7 +3707,7 @@
         if ($('hudNombreAzul')) $('hudNombreAzul').textContent = sinTildesMayus(clubBlue.nombre);
 
         const enPartidoReal = !!(sala.partido && !sala.partido.practica);
-        const resumenActivo = !sala.config || sala.config.resumenActivo !== false;
+        const resumenActivo = resumenJugadorActivo();
         const marcador = enPartidoReal
             ? (sala.partido.marcador || { red: 0, blue: 0 })
             : (resumenActivo && sala.ultimoResultado && sala.ultimoResultado.marcador
@@ -3063,7 +4041,7 @@
     const heroCardWheel = document.querySelector('.stadium-hero-card');
     if (heroCardWheel) {
         heroCardWheel.addEventListener('wheel', evento => {
-            if (!estado.panelVisible || estado.tabActiva !== 'estadios' || !estado.sala) return;
+            if (!estado.panelVisible || !estado.modalEstadiosAbierto || !estado.sala) return;
             const admin = soyAdmin();
             const enPartido = !!estado.sala.partido;
             const enPractica = !!(enPartido && estado.sala.partido.practica);
@@ -3200,65 +4178,15 @@
         aplicarFiltrosMapa();
     });
 
-    let rafScrollEstadios = 0;
-    const _railMetricasScratch = [];
-
-    function actualizarProfundidadScrollEstadios() {
-        rafScrollEstadios = 0;
-        const rail = $('stadiumScrollList');
-        if (!rail || rail.hidden) return;
-        const railRect = rail.getBoundingClientRect();
-        if (railRect.height <= 0) return;
-        const centroRail = railRect.top + railRect.height / 2;
-        const mitad = Math.max(1, railRect.height / 2);
-
-        const items = rail.querySelectorAll('.stadium-rail-item');
-        _railMetricasScratch.length = 0;
-        for (let i = 0; i < items.length; i += 1) {
-            const item = items[i];
-            const r = item.getBoundingClientRect();
-            _railMetricasScratch.push({
-                item,
-                centro: r.top + r.height / 2,
-                activo: item.classList.contains('stadium-rail-item--activo')
-            });
-        }
-        for (let i = 0; i < _railMetricasScratch.length; i += 1) {
-            const m = _railMetricasScratch[i];
-            const dist = Math.min(1.25, Math.abs(m.centro - centroRail) / mitad);
-            const borde = Math.max(0, dist - 0.65);
-            const scale = m.activo ? 1 : (1 - borde * 0.05);
-            const opacity = m.activo ? 1 : Math.max(0.62, 1 - borde * 0.45);
-            m.item.style.transform = `scale(${scale.toFixed(3)})`;
-            m.item.style.opacity = opacity.toFixed(3);
-        }
-    }
-
-    function programarProfundidadScrollEstadios() {
-        if (rafScrollEstadios) return;
-        rafScrollEstadios = requestAnimationFrame(actualizarProfundidadScrollEstadios);
-    }
-
-    if ($('stadiumScrollList')) {
-        $('stadiumScrollList').addEventListener('scroll', programarProfundidadScrollEstadios, { passive: true });
-    }
-
     function centrarEstadioEnRail(mapaId, suave = true) {
         const rail = $('stadiumScrollList');
         if (!rail || rail.hidden || !mapaId) return;
         const items = Array.from(rail.querySelectorAll('.stadium-rail-item'));
         const activo = items.find(el => el.dataset.estadioId === mapaId);
         if (!activo) return;
-        const rRect = rail.getBoundingClientRect();
-        const aRect = activo.getBoundingClientRect();
-        if (rRect.height <= 0) return;
-        const deltaCenter = (aRect.top + aRect.height / 2) - (rRect.top + rRect.height / 2);
-        const targetTop = Math.max(0, rail.scrollTop + deltaCenter);
-        rail.scrollTo({
-            top: targetTop,
-            behavior: suave ? 'smooth' : 'auto'
-        });
-        programarProfundidadScrollEstadios();
+        if (typeof activo.scrollIntoView === 'function') {
+            activo.scrollIntoView({ block: 'nearest', behavior: suave ? 'smooth' : 'auto' });
+        }
     }
 
     function dibujarListaEstadiosClubes(mapaActivoId, esClubMostrado, admin, bloqueadoPorPartido, salaMapaId = mapaActivoId) {
@@ -3337,8 +4265,8 @@
             if (badge) badge.hidden = !enUso;
         });
 
-        if (idxActivo !== -1) {
-            centrarEstadioEnRail(mapaActivoId, cambioSeleccion);
+        if (idxActivo !== -1 && cambioSeleccion) {
+            centrarEstadioEnRail(mapaActivoId, true);
         }
     }
 
@@ -3415,7 +4343,7 @@
 
     // Vista previa del estadio elegido + transición suave de scroll (capada a 24fps cuando anima).
     function dibujarPreview(forzarRedibujo = false) {
-        if (document.hidden || !estado.panelVisible || estado.tabActiva !== 'estadios' || !estado.sala) return;
+        if (document.hidden || !estado.panelVisible || !estado.modalEstadiosAbierto || !estado.sala) return;
         const mapaActivoId = (!soyAdmin() && estado.mapaPreviewLocalId)
             ? estado.mapaPreviewLocalId
             : estado.sala.config.mapaId;
@@ -3425,7 +4353,6 @@
         const clave = `${mapa.id}|${mapa.width}|${mapa.height}|${mapa.theme || ''}`;
         const estatica = !!(mapa.hbs || mapa.theme === 'haxball');
         if (!forzarRedibujo && estatica && estado.ultimoPreviewClave === clave) {
-            centrarEstadioEnRail(mapaActivoId, false);
             return;
         }
 
@@ -3461,8 +4388,8 @@
         estado.ultimoPreviewMapaId = mapa.id;
 
         dibujarSlotPreview(preview, dibujantePreview, mapa, dtPreview, estatica);
-        if (huboCambio || forzarRedibujo) {
-            centrarEstadioEnRail(mapaActivoId, huboCambio);
+        if (huboCambio) {
+            centrarEstadioEnRail(mapaActivoId, true);
         }
 
         if (tipoAnim) {
@@ -3651,7 +4578,7 @@
         if (!lista) return;
 
         const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
-        const resumenActivo = !sala || !sala.config || sala.config.resumenActivo !== false;
+        const resumenActivo = resumenJugadorActivo();
         const resultado = resumenActivo && sala && sala.ultimoResultado ? sala.ultimoResultado : null;
         const goles = enPartidoReal
             ? (Array.isArray(sala.partido.goles) ? sala.partido.goles : [])
@@ -3861,7 +4788,7 @@
 
     function dibujarSpecReplayLobby(sala) {
         const sr = estado.specReplay;
-        const resumenActivo = !!(sala && (!sala.config || sala.config.resumenActivo !== false));
+        const resumenActivo = resumenJugadorActivo();
         const replaysActivos = !!(sala && (!sala.config || sala.config.replaysActivos !== false));
         const resultado = resumenActivo && replaysActivos && sala ? sala.ultimoResultado : null;
         const golesBase = resultado && Array.isArray(resultado.goles) ? resultado.goles : [];
@@ -3987,21 +4914,17 @@
             sr.pausado ? 0 : delta * prog.velocidad,
             null,
             camara,
-            { camaraLenta: prog.enCamaraLenta, impactoLento }
+            { camaraLenta: prog.enCamaraLenta, impactoLento, mostrarEstadioCompleto: true }
         );
     }
 
     function dibujarUltimoResultado(sala) {
         const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
-        const resumenActivo = !sala.config || sala.config.resumenActivo !== false;
         const puntuacion = puntuacionActivaSala(sala);
-        const bottomGrid = document.querySelector('.lobby-bottom-grid');
-        if (bottomGrid) bottomGrid.classList.toggle('lobby-bottom-grid--sin-resumen', !resumenActivo);
-        if ($('cardPuntuacionRojo')) $('cardPuntuacionRojo').hidden = !resumenActivo;
-        if ($('cardPuntuacionAzul')) $('cardPuntuacionAzul').hidden = !resumenActivo;
         renderizarTarjetasPuntuacion(puntuacion, enPartidoReal);
         dibujarGolesLobby(sala);
         dibujarSpecReplayLobby(sala);
+        intentarAnimarPuntosFormacion(sala);
     }
 
     /* ========================= */
@@ -4130,7 +5053,8 @@
         $('cfgReplays').addEventListener('change', evento => accion('sala:config', { replaysActivos: evento.target.checked }));
     }
     if ($('cfgResumen')) {
-        $('cfgResumen').addEventListener('change', evento => accion('sala:config', { resumenActivo: evento.target.checked }));
+        $('cfgResumen').checked = resumenJugadorActivo();
+        $('cfgResumen').addEventListener('change', evento => guardarResumenJugador(evento.target.checked));
     }
     if ($('panelBtnVolverJuego')) {
         $('panelBtnVolverJuego').addEventListener('click', async () => {
@@ -4307,7 +5231,7 @@
                 } else if (!esPropio && !drag.origenEquipo && !admin) {
                     if (soyLiderRojo && !soyLiderAzul) equipoDestino = 'red';
                     else if (soyLiderAzul && !soyLiderRojo) equipoDestino = 'blue';
-                } else if (esPropio && !admin && bloqueado && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue')) {
+                } else if (esPropio && !admin && (drag.origenEquipo === 'red' || drag.origenEquipo === 'blue') && (bloqueado || (equipoDestino !== drag.origenEquipo && sala.bloqueoFormacionEquipo && sala.bloqueoFormacionEquipo[equipoDestino]))) {
                     equipoDestino = drag.origenEquipo;
                 }
 
@@ -4498,6 +5422,7 @@
         $('btnVolverFormaciones').addEventListener('click', () => {
             estado.lobbyVistaPostPartido = 'formacion';
             sincronizarShellTacticaYReplay(estado.sala);
+            if (estado.sala) intentarAnimarPuntosFormacion(estado.sala);
         });
     }
     if ($('btnVerRepeticionesLobby')) {
@@ -4531,12 +5456,16 @@
             void panel.offsetWidth;
             panel.style.animation = '';
             soltarTeclas();
-            if (estado.tabActiva === 'estadios') {
+            if (estado.modalEstadiosAbierto) {
                 dibujarPreview(true);
+            } else if (estado.sala) {
+                intentarAnimarPuntosFormacion(estado.sala);
             }
         } else {
             limpiarDragTactica();
             cerrarMenuFormacion();
+            abrirModalEstadios(false);
+            ocultarTooltipLobby();
             ocultarStatsJugador();
             if (document.activeElement && document.activeElement !== document.body) {
                 document.activeElement.blur();
@@ -4622,7 +5551,7 @@
         } else {
             const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
             if (mensaje.admin) {
-                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11, emblema: true });
+                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11 });
                 admIco.style.verticalAlign = '-1px';
                 admIco.style.marginRight = '4px';
                 autor.appendChild(admIco);
@@ -4672,7 +5601,7 @@
         if (!mensaje.sistema) {
             const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
             if (mensaje.admin) {
-                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11, emblema: true });
+                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 11 });
                 admIco.style.verticalAlign = '-1px';
                 admIco.style.marginRight = '4px';
                 autor.appendChild(admIco);
@@ -4835,9 +5764,7 @@
         const partidoPublico = motorPartido.obtenerEstadoPartidoPublico();
         estado.sala.partido = partidoPublico;
         if (ultimoResultado !== undefined) {
-            estado.sala.ultimoResultado = (!estado.sala.config || estado.sala.config.resumenActivo !== false)
-                ? ultimoResultado
-                : null;
+            estado.sala.ultimoResultado = ultimoResultado;
         }
         if (notificarLista || ultimoResultado !== undefined) {
             dibujarControlesAdmin(estado.sala);
@@ -5218,7 +6145,7 @@
         limpiarReplay();
         actualizarEstadoBody();
         const texto = evento.ganador ? `¡GANÓ ${sinTildesMayus(nombreEquipoSala(evento.ganador))}!` : '¡EMPATE!';
-        const mvpTexto = evento.puntuacion && evento.puntuacion.mvpNombre
+        const mvpTexto = resumenJugadorActivo() && evento.puntuacion && evento.puntuacion.mvpNombre
             ? ` · MVP: ${evento.puntuacion.mvpNombre}`
             : '';
         mostrarCartel(`${texto} ${evento.marcador.red} - ${evento.marcador.blue}${mvpTexto}`, evento.ganador, 4000);
@@ -5646,7 +6573,7 @@
                     pausado ? 0 : delta * prog.velocidad,
                     null,
                     camara,
-                    { camaraLenta: prog.enCamaraLenta, impactoLento }
+                    { camaraLenta: prog.enCamaraLenta, impactoLento, llenarViewport: true, mostrarEstadioCompleto: true }
                 );
                 dibujarMinimapa(dibujoReplay, camara);
                 dibujarAvisoAjuste(delta);
@@ -5684,20 +6611,46 @@
         // última foto; mirando, la foto interpolada.
         const prediccionActual = ultima ? prediccion.estadoActual(delta, estado.extrapolacion) : null;
         const foto = prediccionActual ? linea.ultima() : linea.fotoParaDibujar(Math.round(estado.extrapolacion / MS_TICK));
-        if (!ocultoPorPanel) {
-            if (ultima || !estado.panelVisible) {
+        if (!document.hidden) {
+            if (!ocultoPorPanel && (ultima || !estado.panelVisible)) {
                 const dibujo = estadoParaDibujar(foto, prediccionActual);
                 const camara = actualizarCamara(dibujo, delta);
-                dibujante.dibujar(dibujo, foto && !foto.p ? delta : 0, celebracionDe(ultima), camara);
+                dibujante.dibujar(
+                    dibujo,
+                    foto && !foto.p ? delta : 0,
+                    celebracionDe(ultima),
+                    camara,
+                    {
+                        llenarViewport: true,
+                        mostrarEstadioCompleto: estado.zoomNivel === 1,
+                        estadioAmplio: estado.zoomNivel === 2
+                    }
+                );
                 dibujarMinimapa(dibujo, camara);
                 dibujarAvisoAjuste(delta);
                 estado.ultimoCanchaIdleClave = '';
+            } else if (estado.panelVisible && ultima && estado.sala.partido) {
+                const dibujo = estadoParaDibujar(foto, prediccionActual);
+                const camara = actualizarCamara(dibujo, delta);
+                dibujante.dibujar(
+                    dibujo,
+                    foto && !foto.p ? delta : 0,
+                    celebracionDe(ultima),
+                    camara,
+                    {
+                        llenarViewport: true,
+                        mostrarEstadioCompleto: true
+                    }
+                );
+                const mini = $('minimapa');
+                if (mini) mini.hidden = true;
+                estado.ultimoCanchaIdleClave = '';
             } else {
                 const mapa = estado.sala.mapa;
-                const claveIdle = `${mapa.id}|${mapa.width}|${mapa.height}`;
+                const claveIdle = `${mapa.id}|${mapa.width}|${mapa.height}|${canvas.width}|${canvas.height}`;
                 if (estado.ultimoCanchaIdleClave !== claveIdle) {
                     estado.ultimoCanchaIdleClave = claveIdle;
-                    dibujante.dibujar(DibujoOnline.estadoVacio(mapa), 0, null, null);
+                    dibujante.dibujar(DibujoOnline.estadoVacio(mapa), 0, null, null, { llenarViewport: true, mostrarEstadioCompleto: true });
                 }
                 const mini = $('minimapa');
                 if (mini) mini.hidden = true;
@@ -5982,6 +6935,10 @@
                 if (window.ChatEstadoOnline && window.ChatEstadoOnline.alPresionarEscapeEnChat(estado.chat)) {
                     sincronizarUiChat();
                 }
+            } else if (estado.modalEstadiosAbierto) {
+                abrirModalEstadios(false);
+            } else if (lobbyMdAjusteActivo) {
+                cerrarPickerLobbyMd();
             } else if (formacionMenuAbierto) {
                 cerrarMenuFormacion();
             } else if (estado.replay && estado.replay.esHighlightPostPartido) {

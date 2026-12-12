@@ -437,6 +437,9 @@
             if (!actor.admin && equiposBloqueados) {
                 return { ok: false, error: 'Solo el admin puede cambiar de equipo.' };
             }
+            if (!actor.admin && bloqueoFormacion[eqDest]) {
+                return { ok: false, error: 'Este equipo está bloqueado. Solo el líder del equipo o el admin puede unirte.' };
+            }
             return validarSalidaLider({ objetivo, destinoEquipo: eqDest, nuevoLiderId, jugadores, lideres });
         }
 
@@ -460,15 +463,27 @@
                 return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
             }
             if (bloqueoFormacion[eqActor] && !esLider) {
-                return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+                return { ok: false, error: 'El equipo está bloqueado. Solo el líder o el admin puede modificar posiciones.' };
             }
             return { ok: true };
         }
 
         // Poner compañero en el banco o sumar jugador del banco al propio equipo
         if ((eqObj === eqActor && eqDest === null) || (eqObj === null && eqDest === eqActor)) {
-            if (!esLider) {
-                return { ok: false, error: 'Solo el líder del equipo o el admin puede poner o sacar jugadores del banco.' };
+            if (esLider) {
+                return { ok: true };
+            }
+            if (actor.bloqueadoTactica) {
+                return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
+            }
+            if (bloqueoFormacion[eqActor]) {
+                return { ok: false, error: 'El equipo está bloqueado. Solo el líder o el admin puede sacar o sumar jugadores.' };
+            }
+            if (eqObj === eqActor && eqDest === null && lideres[eqActor] === objetivo.id) {
+                return { ok: false, error: 'No podés sacar al líder del equipo.' };
+            }
+            if (eqObj === null && eqDest === eqActor && equiposBloqueados) {
+                return { ok: false, error: 'Solo el admin puede cambiar de equipo.' };
             }
             return { ok: true };
         }
@@ -519,16 +534,23 @@
             }
             const esLider = lideres[eqActor] === actor.id;
             const involucraBanco = eqA === null || eqB === null;
-            if (involucraBanco) {
-                if (!esLider) {
-                    return { ok: false, error: 'Solo el líder del equipo o el admin puede poner o sacar jugadores del banco.' };
-                }
-            } else {
+            const equiposBloqueados = !!(sala && sala.config && sala.config.equiposBloqueados);
+            if (!esLider) {
                 if (actor.bloqueadoTactica) {
                     return { ok: false, error: 'El líder bloqueó tus movimientos en la formación.' };
                 }
-                if (bloqueoFormacion[eqActor] && !esLider) {
-                    return { ok: false, error: 'El líder bloqueó las posiciones del equipo.' };
+                if (bloqueoFormacion[eqActor]) {
+                    return { ok: false, error: 'El equipo está bloqueado. Solo el líder o el admin puede mover jugadores.' };
+                }
+                if (involucraBanco) {
+                    if (equiposBloqueados) {
+                        return { ok: false, error: 'Solo el admin puede cambiar de equipo.' };
+                    }
+                    const sacariaAlLider = (eqA === eqActor && eqB === null && lideres[eqActor] === jugadorA.id)
+                        || (eqB === eqActor && eqA === null && lideres[eqActor] === jugadorB.id);
+                    if (sacariaAlLider) {
+                        return { ok: false, error: 'No podés sacar al líder del equipo.' };
+                    }
                 }
             }
             if (eqA && eqA !== eqB && lideres[eqA] === jugadorA.id) {

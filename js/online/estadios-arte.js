@@ -32,10 +32,10 @@
         },
         monumental: {
             estilo: 'monumental',
-            forma: 'oval-360',
-            exteriorBg: '#23262d',
+            forma: 'renovado-bowl',
+            exteriorBg: '#1c2028',
             cemento: '#475569',
-            gradaColores: ['#dc2626', '#f8fafc', '#475569'],
+            gradaColores: ['#dc2626', '#f8fafc', '#334155'],
             espectadores: ['#dc2626', '#ef4444', '#f8fafc', '#ffffff', '#1e293b'],
             banderas: ['#dc2626', '#ffffff'],
             acento: '#ef4444'
@@ -72,11 +72,11 @@
         },
         maracana: {
             estilo: 'maracana',
-            forma: 'marquise-oval',
-            exteriorBg: '#23292d',
-            cemento: '#4b5563',
-            gradaColores: ['#facc15', '#16a34a', '#1d4ed8'],
-            espectadores: ['#facc15', '#16a34a', '#1d4ed8', '#ffffff', '#dc2626', '#111827'],
+            forma: 'marquise-bowl',
+            exteriorBg: '#1d242a',
+            cemento: '#475569',
+            gradaColores: ['#facc15', '#1d4ed8', '#f8fafc'],
+            espectadores: ['#facc15', '#1d4ed8', '#f8fafc', '#16a34a', '#dc2626', '#111827'],
             banderas: ['#facc15', '#16a34a'],
             acento: '#facc15'
         },
@@ -116,6 +116,12 @@
 
     function obtenerPaletaEstadio(estilo) {
         return PALETAS_ESTADIO[estilo] || PALETAS_ESTADIO.bombonera;
+    }
+
+    function obtenerColorExterior(mapa) {
+        const estilo = obtenerEstiloEstadio(mapa);
+        if (!estilo) return null;
+        return obtenerPaletaEstadio(estilo).exteriorBg || '#1c2028';
     }
 
     function crearPrng(semillaTexto) {
@@ -279,53 +285,30 @@
         return res;
         }
 
-        if (estilo === 'monumental' || estilo === 'maracana') {
-            // Estadios ovalados 360° (Mâs Monumental y Maracaná): siempre fuera del óvalo seguro del campo
-            const ovalo = calcularOvaloSeguro(mapa, escala);
-            const rxIn = ovalo.rxIn + 6 * escala;
-            const ryIn = ovalo.ryIn + 4 * escala;
-            const rxOut = ovalo.rxOut - 6 * escala;
-            const ryOut = ovalo.ryOut - 5 * escala;
-            const anillos = 6;
-            for (let a = 0; a < anillos; a += 1) {
-                const t = (a + 0.45) / anillos;
-                const rx = rxIn + (rxOut - rxIn) * t;
-                const ry = ryIn + (ryOut - ryIn) * t;
-                const pasos = Math.round(92 + a * 14);
-                for (let i = 0; i < pasos; i += 1) {
-                    const ang = (i / pasos) * Math.PI * 2 + (a % 2) * 0.04;
-                    const px = cx + Math.cos(ang) * rx + (rand() - 0.5) * 2.2;
-                    const py = cy + Math.sin(ang) * ry + (rand() - 0.5) * 2.2;
-                    let col;
-                    if (estilo === 'monumental') {
-                        col = (i % 4 === 0 || a === 1) ? '#dc2626' : (rand() < 0.72 ? '#f8fafc' : '#ef4444');
-                    } else {
-                        const sec = Math.floor((ang + Math.PI) / (Math.PI / 2)) % 4;
-                        if (Math.abs(Math.cos(ang)) > 0.85 && rand() < 0.55) {
-                            col = rand() < 0.5 ? '#dc2626' : '#111827';
-                        } else {
-                            col = sec === 0 ? '#facc15' : (sec === 1 ? '#16a34a' : (sec === 2 ? '#1d4ed8' : '#facc15'));
-                            if (rand() < 0.28) col = colorAleatorio(paleta.espectadores);
-                        }
-                    }
-                    agregar(px, py, col, 'oval');
-                }
-            }
-            banderas.push(
-                { x: f.left - prof - 28 * escala, y: cy - 55 * escala, colorA: paleta.banderas[0], colorB: paleta.banderas[1] },
-                { x: f.right + prof + 28 * escala, y: cy + 55 * escala, colorA: paleta.banderas[1], colorB: paleta.banderas[0] }
-            );
-        const res = { espectadores, banderas };
-        if (cacheEspectadores.size > 24) cacheEspectadores.clear();
-        cacheEspectadores.set(clave, res);
-        return res;
-        }
-
-        // Estadios rectangulares / con curvas suaves en cabeceras (Mataderos, Bernabéu, Camp Nou, Old Trafford, San Siro)
+        // Estadios con tribunas envolventes pegadas al campo (Mataderos, Monumental, Bernabéu, Camp Nou, Old Trafford, Maracaná, San Siro)
         const stepX = Math.max(8.5, 9.8 * escala * densidadPaso);
         const stepY = Math.max(8, 9.2 * escala * densidadPaso);
 
-        const elegirColorZona = zona => {
+        const elegirColorZona = (zona, filaIdx = 0) => {
+            if (estilo === 'monumental') {
+                // Tribunas bajas y altas renovadas del Mâs Monumental: cemento gris + franjas rojas y blancas
+                if (filaIdx === 1) return rand() < 0.72 ? '#dc2626' : '#f8fafc';
+                if (zona === 'izq' || zona === 'der') {
+                    return rand() < 0.56 ? colorAleatorio(['#dc2626', '#ef4444']) : colorAleatorio(['#f8fafc', '#ffffff']);
+                }
+                return rand() < 0.45 ? colorAleatorio(['#f8fafc', '#e2e8f0']) : colorAleatorio(['#dc2626', '#ef4444', '#334155']);
+            }
+            if (estilo === 'maracana') {
+                // Mosaico icónico amarillo, azul y blanco del Maracanã + cabeceras vibrantes
+                if ((zona === 'izq' || zona === 'der') && rand() < 0.34) {
+                    return rand() < 0.55 ? '#dc2626' : '#111827';
+                }
+                const r = rand();
+                if (r < 0.42) return '#facc15';
+                if (r < 0.72) return '#1d4ed8';
+                if (r < 0.90) return '#f8fafc';
+                return '#16a34a';
+            }
             if (estilo === 'sansiro') {
                 if (zona === 'izq') return colorAleatorio(['#dc2626', '#ef4444', '#111827', '#f8fafc']);
                 if (zona === 'der') return colorAleatorio(['#1d4ed8', '#3b82f6', '#0f172a', '#f8fafc']);
@@ -353,7 +336,7 @@
                     if (estilo === 'oldtrafford' && zona === 'sur' && x < f.left + 12 * escala && y < f.bottom + 42 * escala) continue;
                     // Respeta torres en esquinas de San Siro
                     if (estilo === 'sansiro' && (x < 46 * escala || x > w - 46 * escala)) continue;
-                    agregar(x + (rand() - 0.5) * 2.5, y + (rand() - 0.5) * 2.2, elegirColorZona(zona), zona);
+                    agregar(x + (rand() - 0.5) * 2.5, y + (rand() - 0.5) * 2.2, elegirColorZona(zona, fila), zona);
                 }
             }
         }
@@ -367,7 +350,7 @@
             for (let col = 0; col < cols; col += 1) {
                 const x = xStart + (col + 0.5) * ((xEnd - xStart) / cols);
                 for (let y = f.top + 8 * escala; y <= f.bottom - 8 * escala; y += stepY) {
-                    agregar(x + (rand() - 0.5) * 2.2, y + (rand() - 0.5) * 2.4, elegirColorZona(zona), zona);
+                    agregar(x + (rand() - 0.5) * 2.2, y + (rand() - 0.5) * 2.4, elegirColorZona(zona, col), zona);
                 }
             }
         }
@@ -649,61 +632,113 @@
     function dibujarExteriorMonumental(ctx, mapa, s) {
         const w = mapa.width;
         const h = mapa.height;
+        const cx = w / 2;
         const f = mapa.field;
-        const { cx, cy, rxIn, ryIn, rxOut, ryOut } = calcularOvaloSeguro(mapa, s);
+        const prof = profSafe(mapa);
 
-        ctx.fillStyle = '#1f232a';
+        // Explanada exterior gris hormigón oscuro del nuevo Mâs Monumental (renovación 2023-2025)
+        ctx.fillStyle = '#1c2028';
         ctx.fillRect(0, 0, w, h);
 
-        // Gran anillo ovalado 360° (Monumental renovado con tribunas bajas de cemento)
-        ctx.fillStyle = '#333945';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rxOut, ryOut, 0, 0, Math.PI * 2);
+        // Casco arquitectónico continuo 360° con esquinas suavemente redondeadas (uniones de tribunas altas)
+        const m = 10 * s;
+        ctx.fillStyle = '#333b48';
+        trazarRectRedondeado(ctx, m, m, w - m * 2, h - m * 2, 34 * s);
         ctx.fill();
         ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2.5 * s;
+        ctx.lineWidth = 3 * s;
         ctx.stroke();
 
-        // Anillos concéntricos rojo y blanco River Plate distribuidos estrictamente entre (rxIn, ryIn) y (rxOut, ryOut)
+        // Fachada externa con acento rojo River Plate en todo el coronamiento superior
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.78)';
+        ctx.lineWidth = 2.6 * s;
+        trazarRectRedondeado(ctx, m + 4 * s, m + 4 * s, w - (m + 4 * s) * 2, h - (m + 4 * s) * 2, 30 * s);
+        ctx.stroke();
+
+        // Tribunas escalonadas en hormigón gris moderno + franjas continuas rojas y blancas (San Martín, Belgrano, Sívori y Centenario)
+        const maxIns = Math.max(52 * s, Math.min(f.top - 22 * s, f.left - prof - 22 * s));
+        const paso = (maxIns - 18 * s) / 4;
         const capas = [
-            [0.92, '#475569'],
-            [0.74, '#dc2626'],
-            [0.54, '#f8fafc'],
-            [0.34, '#475569'],
-            [0.14, '#dc2626']
+            [18 * s, '#475569', Math.max(9 * s, paso * 0.92)],
+            [18 * s + paso, '#dc2626', Math.max(9 * s, paso * 0.9)],
+            [18 * s + paso * 2, '#f1f5f9', Math.max(8 * s, paso * 0.85)],
+            [18 * s + paso * 3, '#3b4454', Math.max(10 * s, paso * 0.95)],
+            [maxIns, '#b91c1c', Math.max(5 * s, paso * 0.48)]
         ];
-        const grosorAnillo = Math.max(6 * s, (ryOut - ryIn) * 0.25);
-        capas.forEach(([t, col]) => {
-            const rx = rxIn + (rxOut - rxIn) * t;
-            const ry = ryIn + (ryOut - ryIn) * t;
+        capas.forEach(([ins, col, lw]) => {
             ctx.strokeStyle = col;
-            ctx.lineWidth = grosorAnillo;
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.lineWidth = lw;
+            trazarRectRedondeado(ctx, ins, ins, w - ins * 2, h - ins * 2, Math.max(14 * s, 30 * s - ins * 0.25));
             ctx.stroke();
         });
 
-        // Explanada / pista interior ovalada que rodea completamente las 4 esquinas del campo sin superposición
-        ctx.fillStyle = '#2b313b';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rxIn, ryIn, 0, 0, Math.PI * 2);
+        // Escaleras radiales / pasillos de concreto que dividen los sectores de platea
+        ctx.save();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.36)';
+        ctx.lineWidth = 1.8 * s;
+        for (let x = f.left + 20 * s; x <= f.right - 20 * s; x += 78 * s) {
+            ctx.beginPath();
+            ctx.moveTo(x, 14 * s);
+            ctx.lineTo(x, f.top - 16 * s);
+            ctx.moveTo(x, f.bottom + 16 * s);
+            ctx.lineTo(x, h - 14 * s);
+            ctx.stroke();
+        }
+        for (let y = f.top + 28 * s; y <= f.bottom - 28 * s; y += 72 * s) {
+            ctx.beginPath();
+            ctx.moveTo(14 * s, y);
+            ctx.lineTo(f.left - prof - 14 * s, y);
+            ctx.moveTo(f.right + prof + 14 * s, y);
+            ctx.lineTo(w - 14 * s, y);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Nivel de palcos VIP vidriados en laterales San Martín (norte) y Belgrano (sur)
+        const palcoW = (f.right - f.left) * 0.66;
+        const palcoX = cx - palcoW / 2;
+        const palcoH = Math.max(7 * s, (f.top - 20 * s) * 0.14);
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+        ctx.lineWidth = 1.2 * s;
+        trazarRectRedondeado(ctx, palcoX, f.top - 32 * s, palcoW, palcoH, 3 * s);
         ctx.fill();
-        ctx.strokeStyle = '#dc2626';
-        ctx.lineWidth = 2.4 * s;
+        ctx.stroke();
+        trazarRectRedondeado(ctx, palcoX, f.bottom + 32 * s - palcoH, palcoW, palcoH, 3 * s);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Explanada interior pegada al campo (sin pista de atletismo, tribunas bajas modernas)
+        ctx.fillStyle = '#262c36';
+        trazarRectRedondeado(
+            ctx,
+            f.left - prof - 12 * s,
+            f.top - 16 * s,
+            (f.right - f.left) + (prof + 12 * s) * 2,
+            (f.bottom - f.top) + 32 * s,
+            10 * s
+        );
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
+        ctx.lineWidth = 2 * s;
         ctx.stroke();
 
-        // Bancos de suplentes en el lateral inferior sobre la pista limpia
+        // Bancos de suplentes integrados al borde sur (rojo River / blanco visitante)
         ctx.fillStyle = '#dc2626';
-        ctx.fillRect(cx - 108 * s, f.bottom + 17 * s, 68 * s, 7 * s);
+        trazarRectRedondeado(ctx, cx - 104 * s, f.bottom + 8 * s, 64 * s, 6 * s, 2 * s);
+        ctx.fill();
         ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(cx + 40 * s, f.bottom + 17 * s, 68 * s, 7 * s);
+        trazarRectRedondeado(ctx, cx + 40 * s, f.bottom + 8 * s, 64 * s, 6 * s, 2 * s);
+        ctx.fill();
 
-        // 4 torres de iluminación del Monumental
+        // 4 torres de iluminación LED modernas en las esquinas
         for (const [lx, ly] of [
-            [36 * s, 32 * s],
-            [w - 36 * s, 32 * s],
-            [36 * s, h - 32 * s],
-            [w - 36 * s, h - 32 * s]
+            [26 * s, 24 * s],
+            [w - 26 * s, 24 * s],
+            [26 * s, h - 24 * s],
+            [w - 26 * s, h - 24 * s]
         ]) {
             dibujarTorreLuz(ctx, lx, ly, s, 'rgba(224, 242, 254, 0.34)');
         }
@@ -877,54 +912,111 @@
     function dibujarExteriorMaracana(ctx, mapa, s) {
         const w = mapa.width;
         const h = mapa.height;
-        const { cx, cy, rxIn, ryIn, rxOut, ryOut } = calcularOvaloSeguro(mapa, s);
+        const f = mapa.field;
+        const prof = profSafe(mapa);
 
-        ctx.fillStyle = '#1e2428';
+        // Explanada exterior del Estádio do Maracanã (Rio de Janeiro)
+        ctx.fillStyle = '#1d242a';
         ctx.fillRect(0, 0, w, h);
 
-        // Anillo ovalado de hormigón + pista perimetral
-        ctx.fillStyle = '#334155';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rxOut, ryOut, 0, 0, Math.PI * 2);
+        // Casco envolvente simétrico con curvas amplias en las esquinas
+        const m = 10 * s;
+        ctx.fillStyle = '#2d3744';
+        trazarRectRedondeado(ctx, m, m, w - m * 2, h - m * 2, 42 * s);
         ctx.fill();
 
-        // Mosaico colorido amarillo, verde y azul del Maracanã entre (rxIn, ryIn) y (rxOut, ryOut)
-        const grosorAnillo = Math.max(6 * s, (ryOut - ryIn) * 0.34);
-        for (const [t, col] of [[0.78, '#facc15'], [0.48, '#16a34a'], [0.18, '#1d4ed8']]) {
-            const rx = rxIn + (rxOut - rxIn) * t;
-            const ry = ryIn + (ryOut - ryIn) * t;
-            ctx.strokeStyle = col;
-            ctx.lineWidth = grosorAnillo;
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-            ctx.stroke();
+        // Dos bandejas continuas con el mosaico pixelado icónico de Brasil (amarillo, azul y blanco)
+        const rand = crearPrng(`maracana-mosaic|${w}|${h}`);
+        const mosaicColors = ['#facc15', '#eab308', '#1d4ed8', '#2563eb', '#f8fafc', '#cbd5e1'];
+        const tile = Math.max(8 * s, 11 * s);
+        ctx.save();
+        trazarRectRedondeado(ctx, m + 4 * s, m + 4 * s, w - (m + 4 * s) * 2, h - (m + 4 * s) * 2, 38 * s);
+        ctx.clip();
+
+        // Fondo base azul/dorado de las gradas
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(m, m, w - m * 2, h - m * 2);
+
+        // Bloques de mosaico de butacas en las 4 tribunas (sin pintar el interior del campo)
+        const innerL = f.left - prof - 14 * s;
+        const innerR = f.right + prof + 14 * s;
+        const innerT = f.top - 16 * s;
+        const innerB = f.bottom + 16 * s;
+        for (let y = m; y < h - m; y += tile) {
+            for (let x = m; x < w - m; x += tile) {
+                if (x + tile > innerL && x < innerR && y + tile > innerT && y < innerB) continue;
+                const r = rand();
+                let col;
+                if (r < 0.42) col = mosaicColors[0];
+                else if (r < 0.56) col = mosaicColors[1];
+                else if (r < 0.74) col = mosaicColors[2];
+                else if (r < 0.85) col = mosaicColors[3];
+                else col = r < 0.94 ? mosaicColors[4] : mosaicColors[5];
+                ctx.fillStyle = col;
+                ctx.fillRect(x, y, tile - 0.8 * s, tile - 0.8 * s);
+            }
         }
 
-        // Icónica marquise blanca tensionada con cables radiales sobre la tribuna exterior
-        ctx.save();
-        ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
-        ctx.lineWidth = 7 * s;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rxOut - 4 * s, ryOut - 4 * s, 0, 0, Math.PI * 2);
+        // Pasillo intermedio separando Cadeiras Superiores e Inferiores
+        const midIns = Math.max(30 * s, Math.min(f.top - 22 * s, f.left - prof - 22 * s) * 0.56);
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
+        ctx.lineWidth = 4.5 * s;
+        trazarRectRedondeado(ctx, midIns, midIns, w - midIns * 2, h - midIns * 2, 28 * s);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(226, 232, 240, 0.34)';
+        // Cubierta translúcida blanca tensionada (Marquise de PTFE) sobre el borde exterior de la tribuna superior
+        const techoW = Math.max(18 * s, Math.min(f.top - 24 * s, f.left - prof - 24 * s) * 0.42);
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.30)';
+        ctx.lineWidth = techoW;
+        trazarRectRedondeado(ctx, m + techoW * 0.42, m + techoW * 0.42, w - (m + techoW * 0.42) * 2, h - (m + techoW * 0.42) * 2, 36 * s);
+        ctx.stroke();
+
+        // Cables radiales tensados de la cubierta blanca
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.36)';
         ctx.lineWidth = 1.4 * s;
-        for (let i = 0; i < 24; i += 1) {
-            const ang = (i / 24) * Math.PI * 2;
+        for (let x = f.left - 18 * s; x <= f.right + 18 * s; x += 62 * s) {
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(ang) * rxIn, cy + Math.sin(ang) * ryIn);
-            ctx.lineTo(cx + Math.cos(ang) * rxOut, cy + Math.sin(ang) * ryOut);
+            ctx.moveTo(x, m);
+            ctx.lineTo(x, m + techoW * 0.95);
+            ctx.moveTo(x, h - m);
+            ctx.lineTo(x, h - m - techoW * 0.95);
             ctx.stroke();
         }
+        for (let y = f.top; y <= f.bottom; y += 58 * s) {
+            ctx.beginPath();
+            ctx.moveTo(m, y);
+            ctx.lineTo(m + techoW * 0.95, y);
+            ctx.moveTo(w - m, y);
+            ctx.lineTo(w - m - techoW * 0.95, y);
+            ctx.stroke();
+        }
+
+        // Borde interior metálico de la marquise
+        const bordeTechoIns = m + techoW * 0.9;
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
+        ctx.lineWidth = 2 * s;
+        trazarRectRedondeado(ctx, bordeTechoIns, bordeTechoIns, w - bordeTechoIns * 2, h - bordeTechoIns * 2, 30 * s);
+        ctx.stroke();
         ctx.restore();
 
-        // Explanada interior ovalada rodeando el césped sin superposición
-        ctx.fillStyle = '#333842';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rxIn, ryIn, 0, 0, Math.PI * 2);
+        // Anillo exterior blanco de compresión del techo del Maracanã
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+        ctx.lineWidth = 4.2 * s;
+        trazarRectRedondeado(ctx, m, m, w - m * 2, h - m * 2, 42 * s);
+        ctx.stroke();
+
+        // Margen verde perimetral estrecho alrededor del campo (característico del Maracanã renovado)
+        ctx.fillStyle = '#2d4a31';
+        trazarRectRedondeado(
+            ctx,
+            f.left - prof - 12 * s,
+            f.top - 16 * s,
+            (f.right - f.left) + (prof + 12 * s) * 2,
+            (f.bottom - f.top) + 32 * s,
+            12 * s
+        );
         ctx.fill();
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
         ctx.lineWidth = 2.2 * s;
         ctx.stroke();
     }
@@ -1117,6 +1209,7 @@
         obtenerEstiloEstadio,
         esEstadioClub,
         obtenerPaletaEstadio,
+        obtenerColorExterior,
         calcularOvaloSeguro,
         generarEspectadores,
         renderizarEstadioClubBase,

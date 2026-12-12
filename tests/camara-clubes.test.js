@@ -33,10 +33,22 @@ test('tamanos de cancha cubren 1v1 a 11v11 sin xl/xxl con proporciones rectangul
     const monumental = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_monumental');
     const ref5 = mapaClubEscalado(bombonera, '5v5');
     for (const est of Clubes.ESTADIOS_CLUBES) {
+        assert.equal(est.width, bombonera.width, `${est.id} debe tener el mismo ancho base`);
+        assert.equal(est.height, bombonera.height, `${est.id} debe tener el mismo alto base`);
+        assert.equal(est.margenX, bombonera.margenX, `${est.id} debe tener el mismo margenX base`);
+        assert.equal(est.margenY, bombonera.margenY, `${est.id} debe tener el mismo margenY base`);
+        assert.equal(est.goalHeight, bombonera.goalHeight, `${est.id} debe tener el mismo goalHeight base`);
+        assert.equal(est.escala, bombonera.escala, `${est.id} debe tener la misma escala base`);
+
         const m5Est = mapaClubEscalado(est, '5v5');
+        assert.equal(m5Est.width, ref5.width, `${est.id} debe tener el mismo width total en 5v5`);
+        assert.equal(m5Est.height, ref5.height, `${est.id} debe tener el mismo height total en 5v5`);
         assert.equal(m5Est.field.right - m5Est.field.left, ref5.field.right - ref5.field.left, `${est.id} debe tener el mismo ancho de cancha en 5v5`);
         assert.equal(m5Est.field.bottom - m5Est.field.top, ref5.field.bottom - ref5.field.top, `${est.id} debe tener el mismo alto de cancha en 5v5`);
         assert.equal(m5Est.escala, ref5.escala, `${est.id} debe mantener la misma escala jugador/cancha en 5v5`);
+        for (const zoomNivel of [0, 1, 2, 4, 6]) {
+            assert.equal(Camara.zoomDe(m5Est, zoomNivel), Camara.zoomDe(ref5, zoomNivel), `${est.id} debe tener el mismo zoom (${zoomNivel})`);
+        }
     }
     for (const tam of Clubes.TAMANOS_JUGADORES) {
         const mBom = mapaClubEscalado(bombonera, tam.id);
@@ -45,7 +57,9 @@ test('tamanos de cancha cubren 1v1 a 11v11 sin xl/xxl con proporciones rectangul
         const fMon = (mMon.field.right - mMon.field.left) / (mMon.field.bottom - mMon.field.top);
         assert.ok(fBom >= 1.88, `${tam.id} Bombonera no debe quedar cuadrada (${fBom.toFixed(2)})`);
         assert.ok(fMon >= 1.88, `${tam.id} Monumental no debe quedar cuadrada (${fMon.toFixed(2)})`);
-        assert.ok(mMon.width / mMon.height >= 1.72, `${tam.id} Monumental exterior debe mantener ancho rectangular (${(mMon.width / mMon.height).toFixed(2)})`);
+        assert.equal(mMon.width, mBom.width, `${tam.id} Monumental debe igualar ancho de Bombonera`);
+        assert.equal(mMon.height, mBom.height, `${tam.id} Monumental debe igualar alto de Bombonera`);
+        assert.equal(Camara.zoomDe(mMon, 0), Camara.zoomDe(mBom, 0), `${tam.id} Monumental y Bombonera deben compartir zoom`);
     }
 
     assert.ok(Clubes.CAMISETA_PRACTICA);
@@ -88,13 +102,20 @@ test('camara muestra cancha entera en 1v1..3v3 y hace zoom + minimapa en 5v5..11
     assert.ok(rect.y + rect.h <= m11.height + 0.01);
 });
 
-test('actualizarCamaraReplay acerca el zoom en camara lenta al punto de contacto y vuelve al zoom base luego', () => {
+test('actualizarCamaraReplay muestra estadio completo (zoom 1) en cualquier mapa/zoom, acerca en camara lenta y vuelve a 1', () => {
     const bombonera = Clubes.ESTADIOS_CLUBES.find(e => e.id === 'estadio_bombonera');
     const m1 = mapaClubEscalado(bombonera, '1v1');
+    const m5 = mapaClubEscalado(bombonera, '5v5');
+    const m11 = mapaClubEscalado(bombonera, '11v11');
     const foco = { x: m1.width * 0.85, y: m1.height * 0.5 };
 
     let cam = Camara.actualizarCamaraReplay(null, m1, foco, 0, false, 16.67);
     assert.equal(cam.zoom, 1);
+
+    const cam5 = Camara.actualizarCamaraReplay(null, m5, { x: m5.width * 0.5, y: m5.height * 0.5 }, 5, false, 16.67);
+    const cam11 = Camara.actualizarCamaraReplay(null, m11, { x: m11.width * 0.5, y: m11.height * 0.5 }, 6, false, 16.67);
+    assert.equal(cam5.zoom, 1, 'Replay en 5v5 debe abrir con estadio completo (zoom 1)');
+    assert.equal(cam11.zoom, 1, 'Replay en 11v11 debe abrir con estadio completo (zoom 1)');
 
     for (let i = 0; i < 30; i += 1) {
         cam = Camara.actualizarCamaraReplay(cam, m1, foco, 0, true, 16.67);

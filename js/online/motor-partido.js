@@ -305,7 +305,6 @@
             const cfg = (sala && sala.config) || {};
             const jugadoresSala = (sala && sala.jugadores) || [];
             const replaysActivos = cfg.replaysActivos !== false;
-            const resumenActivo = cfg.resumenActivo !== false;
             const marcador = { ...actual.marcador };
             const goles = actual.goles.slice();
             const goalClips = replaysActivos && Array.isArray(actual.goalClips) ? actual.goalClips.slice(0, 25) : [];
@@ -332,20 +331,12 @@
                 ...g,
                 tieneReplay: replaysActivos && !!goalClips[idx]
             }));
-            const puntuacion = !actual.practica && resumenActivo && actual.puntuacion
+            const puntuacion = !actual.practica && actual.puntuacion
                 ? actual.puntuacion.obtenerResumen(jugadoresSala)
                 : null;
             partido = null;
 
-            if (!actual.practica && !resumenActivo) {
-                ultimoResultado = null;
-                ultimoResultadoClips = [];
-                if (porFin) {
-                    callbacks.onPartidoFin({ ganador, marcador, puntuacion: null, goles: [], resumenActivo: false });
-                } else {
-                    callbacks.onPartidoDetenido({ puntuacion: null, resumenActivo: false });
-                }
-            } else if (porFin && !actual.practica) {
+            if (porFin && !actual.practica) {
                 ultimoResultadoSeq += 1;
                 ultimoResultado = { resultadoId: ultimoResultadoSeq, ganador, marcador, goles: golesConReplay, puntuacion };
                 ultimoResultadoClips = goalClips;
