@@ -386,6 +386,22 @@
     /* REPLAY POST-PARTIDO       */
     /* ========================= */
 
+    function formatearTiempoGol(gol) {
+        if (!gol || typeof gol !== 'object') return '00:00';
+        const sufijo = gol.extra ? ' +' : '';
+        if (gol.tiempoSeg !== undefined && gol.tiempoSeg !== null && Number.isFinite(Number(gol.tiempoSeg)) && Number(gol.tiempoSeg) >= 0) {
+            const total = Math.floor(Number(gol.tiempoSeg));
+            const mins = Math.floor(total / 60);
+            const secs = total % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}${sufijo}`;
+        }
+        if (Number.isFinite(Number(gol.minuto)) && Number(gol.minuto) > 0) {
+            const mins = Math.max(0, Math.floor(Number(gol.minuto)) - 1);
+            return `${String(mins).padStart(2, '0')}:00${sufijo}`;
+        }
+        return `00:00${sufijo}`;
+    }
+
     function filtrarGolesConReplay(goles = []) {
         if (!Array.isArray(goles)) return [];
         const resultado = [];
@@ -396,7 +412,9 @@
                 numeroGol: resultado.length + 1,
                 equipo: gol.equipo === 'blue' ? 'blue' : 'red',
                 autor: gol.autor || null,
+                asistente: gol.asistente || null,
                 minuto: Number(gol.minuto) || 0,
+                tiempoSeg: Number.isFinite(Number(gol.tiempoSeg)) ? Math.max(0, Math.floor(Number(gol.tiempoSeg))) : null,
                 extra: !!gol.extra,
                 enContra: !!gol.enContra,
                 golazo: !!gol.golazo
@@ -410,7 +428,7 @@
         const pos = clamp(Number(posicion) || 0, 0, cant - 1);
         const titulo = String(pos + 1);
         if (!gol) {
-            return { titulo, detalle: 'Gol', minuto: '', transmision: `Gol ${titulo}` };
+            return { titulo, detalle: 'Gol', minuto: '', tiempoExacto: '00:00', transmision: `Gol ${titulo}` };
         }
         const fallbackEquipo = (clubesNombres && clubesNombres[gol.equipo])
             || gol.equipoNombre
@@ -423,7 +441,8 @@
         const detalle = `${nombreBase}${sufijoEc}${sufijoGolazo}`;
         const transmision = `${nombreBase}${sufijoEc} ${titulo}`;
         const minuto = gol.minuto ? `${gol.minuto}'${gol.extra ? '+' : ''}` : '';
-        return { titulo, detalle, minuto, transmision };
+        const tiempoExacto = formatearTiempoGol(gol);
+        return { titulo, detalle, minuto, tiempoExacto, transmision };
     }
 
     function navegarIndiceGol(indiceActual = 0, delta = 0, total = 0) {
@@ -447,6 +466,11 @@
         return (actual + 1) % cant;
     }
 
+    function alternarVistaLobbyReplay(vistaActual = 'formacion', tieneReplays = false) {
+        if (!tieneReplays) return 'formacion';
+        return vistaActual === 'replay' ? 'formacion' : 'replay';
+    }
+
     const RepeticionOnline = {
         MS_TICK,
         MAX_BUFFER_TICKS,
@@ -464,10 +488,12 @@
         esElegibleSkip,
         requeridosParaSkip,
         evaluarVotosSkip,
+        formatearTiempoGol,
         filtrarGolesConReplay,
         formatearEtiquetaGol,
         navegarIndiceGol,
-        siguienteIndiceAutoReplay
+        siguienteIndiceAutoReplay,
+        alternarVistaLobbyReplay
     };
 
     global.RepeticionOnline = RepeticionOnline;

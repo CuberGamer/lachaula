@@ -14,7 +14,9 @@
 (function (global) {
     const isNode = typeof module !== 'undefined' && module.exports;
 
-    const POWER_TOUCH_REACH = 4.5; // Mismo alcance de contacto real que HaxBall (4px + 0.5px tolerancia de tick)
+    const POWER_NORMAL_KICK_REACH = 5; // Alcance normal de patada al soltar sin carga (casi idéntico al 4px base de HaxBall)
+    const POWER_CHARGE_REACH = 8; // Margen corto de conducción pegado a la pelota para cargar sin perder carga al rebotar
+    const POWER_RELEASE_REACH = 9; // Margen corto al soltar tras cargar (evita fallos al conducir sin patear de lejos)
     const POWER_DELAY_TICKS = 24; // ~0.40s a 60Hz donde la pelota NO toma ninguna potencia
     const POWER_THRESHOLD_TICKS = 60; // 24 ticks sin potencia + 36 ticks de carga (~1.00s total a 60Hz)
     const POWER_MAX_TICKS = 84;
@@ -25,7 +27,7 @@
     const BANNER_DURATION_MS = 2600;
 
     const AJUSTES_TIRO_LIMITES = {
-        efectoIntensidad: { min: 0.4, max: 2.0, def: 0.4, step: 0.05 },
+        efectoIntensidad: { min: 0.4, max: 2.0, def: 0.75, step: 0.05 },
         potenciaFuerza: { min: 1.25, max: 2.6, def: 1.85, step: 0.05 },
         potenciaVelocidadCarga: { min: 0.5, max: 2.0, def: 1.0, step: 0.05 }
     };
@@ -633,15 +635,6 @@
                 ? fisica.mapa.escala
                 : escalaBase;
         }
-        function alcanceToqueDe(fisica) {
-            if (fisica && fisica.motor === 'hbs') {
-                const escHbs = (fisica.mapa && Number.isFinite(fisica.mapa.escalaMovil) && fisica.mapa.escalaMovil > 0)
-                    ? fisica.mapa.escalaMovil
-                    : 1;
-                return POWER_TOUCH_REACH * escHbs;
-            }
-            return POWER_TOUCH_REACH * escalaDe(fisica);
-        }
         let lastTouchTeam = null;
         let lastTouchPlayerId = null;
         let spin = 0;
@@ -753,8 +746,7 @@
             const ball = fisica.ball;
             const players = fisica.players || [];
             const escalaActual = escalaDe(fisica);
-            // Margen previo solo para impedir que la física base patee antes de tiempo si la pelota entra al rango en este tick
-            const rangoBloqueo = alcanceToqueDe(fisica) + 14 * escalaActual;
+            const rangoBloqueo = (POWER_CHARGE_REACH + 6) * escalaActual;
             let modificado = null;
 
             for (let i = 0; i < players.length; i += 1) {
@@ -953,14 +945,15 @@
                 }
             }
 
-            // 2. PowerShot + patada con Comba: solo carga y dispara cuando el jugador está tocando la pelota
+            // 2. PowerShot + patada con Comba: alcance normal de patada (sin patear de lejos) con pequeño margen de conducción
             if (mecanicas.powerShot) {
                 let alguienCargando = false;
                 let disparoRealizado = false;
-                const alcanceToque = alcanceToqueDe(fisica);
-                const rangoCarga = alcanceToque;
-                const rangoDisparo = alcanceToque;
-                const rangoVisualArmado = alcanceToque + 14 * escalaDe(fisica);
+                const escalaActual = escalaDe(fisica);
+                const rangoCarga = POWER_CHARGE_REACH * escalaActual;
+                const rangoDisparoNormal = POWER_NORMAL_KICK_REACH * escalaActual;
+                const rangoDisparoCargado = POWER_RELEASE_REACH * escalaActual;
+                const rangoVisualArmado = (POWER_CHARGE_REACH + 6) * escalaActual;
 
                 for (let i = 0; i < players.length; i += 1) {
                     const p = players[i];
@@ -972,9 +965,10 @@
                     if (disparoRealizado) continue;
                     const dist = Math.hypot(ball.x - p.x, ball.y - p.y);
                     const habilitado = puedePatearJugador(p, fisica);
+                    const esCargador = chargePlayerId === p.id && (chargeTicks > 0 || chargeReadyTicks > 0);
+                    const rangoDisparo = esCargador ? rangoDisparoCargado : rangoDisparoNormal;
 
                     if (!kickHeld && wasHeld && habilitado && dist <= p.r + ball.r + rangoDisparo) {
-                        const esCargador = chargePlayerId === p.id;
                         const esPower = esCargador && (chargeTicks >= powerThresholdTicks || chargeReadyTicks > 0);
                         const ratioParcial = esCargador ? calcularChargeRatio(chargeTicks) : 0;
                         const resPatada = ejecutarPatadaEspecial(p, fisica, inp, {
@@ -1170,7 +1164,9 @@
     }
 
     const ReglasEspeciales = {
-        POWER_TOUCH_REACH,
+        POWER_NORMAL_KICK_REACH,
+        POWER_CHARGE_REACH,
+        POWER_RELEASE_REACH,
         POWER_DELAY_TICKS,
         POWER_THRESHOLD_TICKS,
         POWER_MAX_TICKS,

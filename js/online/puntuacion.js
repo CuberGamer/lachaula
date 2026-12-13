@@ -30,7 +30,7 @@
     const COOLDOWN_ATAJADA_TICKS = 240; // 4 s cooldown entre salvadas
     const MAX_ESPERA_TIRO_TICKS = 110; // ~1.8 s máximo esperando ver si entra en gol o se ataja
 
-    function crearRegistroJugador(jugador) {
+    function crearRegistroJugador(jugador, { entroDeCambio = false } = {}) {
         return {
             id: jugador.id,
             nombre: jugador.nombre,
@@ -42,12 +42,14 @@
             atajadas: 0,
             despejes: 0,
             tiros: 0,
-            toques: 0
+            toques: 0,
+            entroDeCambio: !!entroDeCambio
         };
     }
 
     function crearMotorPuntuacion(jugadores = []) {
         const tabla = new Map();
+        const titulares = new Set();
         const ultimoToqueTick = new Map();
         const ultimaJugadaTick = new Map();
         const historialToques = []; // { jugadorId, equipo, tick, superTiro }
@@ -55,7 +57,8 @@
 
         jugadores.forEach(j => {
             if (j && (j.equipo === 'red' || j.equipo === 'blue')) {
-                tabla.set(j.id, crearRegistroJugador(j));
+                titulares.add(j.id);
+                tabla.set(j.id, crearRegistroJugador(j, { entroDeCambio: false }));
             }
         });
 
@@ -70,6 +73,15 @@
                 if (jugador.equipo === 'red' || jugador.equipo === 'blue') {
                     reg.equipo = jugador.equipo;
                 }
+            }
+            return reg;
+        }
+
+        function registrarIngresoCambio(jugador) {
+            if (!jugador || !jugador.id || (jugador.equipo !== 'red' && jugador.equipo !== 'blue')) return null;
+            const reg = asegurarJugador(jugador);
+            if (reg && !titulares.has(jugador.id)) {
+                reg.entroDeCambio = true;
             }
             return reg;
         }
@@ -383,6 +395,7 @@
 
         return {
             registrarToque,
+            registrarIngresoCambio,
             evaluarIntervencion,
             actualizarTirosPendientes,
             registrarGol,

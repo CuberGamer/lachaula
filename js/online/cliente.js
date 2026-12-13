@@ -128,6 +128,18 @@
             idleClave: ''
         },
         lobbyVistaPostPartido: 'formacion',
+        golesMenuAbierto: false,
+        lobbyCompacto: { config: false, estadio: false, dorsal: false },
+        lobbyPopoverActivo: null,
+        lobbyAlturasInline: { config: 184, estadio: 132, dorsal: 68 },
+        modoMovilLobby: false,
+        mobileModalActivo: null,
+        touchConfig: window.ControlesTactilesOnline
+            ? window.ControlesTactilesOnline.cargarConfigTactil()
+            : { activo: true, modo: 'joystick', escala: 1, opacidad: 0.72, zurdo: false, posMov: { x: 14, y: 76 }, posKick: { x: 86, y: 76 } },
+        touchBits: 0,
+        touchMoveBits: 0,
+        touchKickBit: 0,
         puntosAnim: {
             claveVista: '',
             raf: 0,
@@ -181,10 +193,26 @@
             return;
         }
         if (estado.sala && estado.sala.partido) {
-            document.body.dataset.state = (estado.panelVisible || estado.sala.partido.pausado) ? 'paused' : 'playing';
+            document.body.dataset.state = estado.sala.partido.pausado ? 'paused' : (estado.panelVisible ? 'menu' : 'playing');
             return;
         }
         document.body.dataset.state = 'lobby';
+    }
+
+    function actualizarIndicadorPausa(sala = estado.sala) {
+        const overlay = $('indicadorPausa');
+        if (!overlay) return;
+        const partido = sala && sala.partido;
+        const mostrar = !!(partido && !partido.practica && partido.pausado && !estado.panelVisible);
+        overlay.hidden = !mostrar;
+        if (mostrar) {
+            const sub = $('indicadorPausaSub');
+            if (sub) {
+                sub.textContent = soyAdmin()
+                    ? 'Presioná P o Reanudar en el menú para continuar'
+                    : 'Esperando al administrador…';
+            }
+        }
     }
 
     function mostrarAviso(elemento, texto, duracionMs = 4000) {
@@ -392,13 +420,16 @@
 
     function actualizarDorsalRapidoLobby() {
         const preview = $('lobbyDorsalPreview');
+        const badgeCompacto = $('btnDorsalCompactoBadge');
         const input = $('lobbyDorsalInput');
         const clubLabel = $('lobbyDorsalClub');
+        const mobileClubHint = $('mobileDorsalClubHint');
         const presetsBox = $('lobbyDorsalPresets');
         if (!preview) return;
         const actual = recortarAvatar($('avatarSala') ? $('avatarSala').value : avatarGuardado());
         const visibleTxt = actual || numeroAutomaticoPropio();
         preview.textContent = visibleTxt;
+        if (badgeCompacto) badgeCompacto.textContent = visibleTxt;
         if (input && document.activeElement !== input) {
             input.value = actual;
             input.placeholder = numeroAutomaticoPropio();
@@ -415,15 +446,29 @@
         const club = clubId && window.ClubesLaChaula ? window.ClubesLaChaula.obtenerClub(clubId) : null;
         if (club) {
             const esBlanca = club.texto === '#0f172a' && club.primario === '#ffffff';
-            preview.style.background = estiloCamisetaClub(club);
-            preview.style.color = esBlanca ? '#0f172a' : '#ffffff';
+            const fondoClub = estiloCamisetaClub(club);
+            const colorTxt = esBlanca ? '#0f172a' : '#ffffff';
+            preview.style.background = fondoClub;
+            preview.style.color = colorTxt;
             preview.classList.toggle('lobby-md-disc--light', esBlanca);
+            if (badgeCompacto) {
+                badgeCompacto.style.background = fondoClub;
+                badgeCompacto.style.color = colorTxt;
+                badgeCompacto.classList.toggle('lobby-dorsal-compact-disc--light', esBlanca);
+            }
             if (clubLabel) clubLabel.textContent = club.nombre;
+            if (mobileClubHint) mobileClubHint.textContent = club.nombre;
         } else {
             preview.style.background = '#ec4899';
             preview.style.color = '#ffffff';
             preview.classList.remove('lobby-md-disc--light');
+            if (badgeCompacto) {
+                badgeCompacto.style.background = '#ec4899';
+                badgeCompacto.style.color = '#ffffff';
+                badgeCompacto.classList.remove('lobby-dorsal-compact-disc--light');
+            }
             if (clubLabel) clubLabel.textContent = 'Camiseta en cancha';
+            if (mobileClubHint) mobileClubHint.textContent = 'Camiseta en cancha';
         }
 
         if (presetsBox) {
@@ -483,6 +528,10 @@
 
     function abrirModalEstadios(abrir) {
         const proximo = Boolean(abrir);
+        if (proximo) {
+            if (typeof cerrarPopoverSidebarLobby === 'function') cerrarPopoverSidebarLobby();
+            if (typeof cerrarMobileModal === 'function') cerrarMobileModal();
+        }
         estado.modalEstadiosAbierto = proximo;
         const modal = $('modalEstadios');
         if (modal) modal.hidden = !proximo;
@@ -493,7 +542,10 @@
                 $('modalEstadiosActual').textContent = `En uso: ${(estado.sala.mapa && estado.sala.mapa.name) || 'Cancha'}`;
             }
             if (typeof dibujarMiniaturas === 'function') dibujarMiniaturas();
-            if (typeof dibujarPreview === 'function') dibujarPreview(true);
+            if (typeof dibujarPreview === 'function') {
+                dibujarPreview(true);
+                requestAnimationFrame(() => dibujarPreview(true));
+            }
         }
     }
 
@@ -514,7 +566,7 @@
             return window.ReglasEspecialesOnline.normalizarAjustesTiro(cfg);
         }
         const c = cfg || {};
-        const efectoIntensidad = Number.isFinite(Number(c.efectoIntensidad)) ? Number(c.efectoIntensidad) : 0.4;
+        const efectoIntensidad = Number.isFinite(Number(c.efectoIntensidad)) ? Number(c.efectoIntensidad) : 0.75;
         const potenciaFuerza = Number.isFinite(Number(c.potenciaFuerza)) ? Number(c.potenciaFuerza) : 1.85;
         const potenciaVelocidadCarga = Number.isFinite(Number(c.potenciaVelocidadCarga)) ? Number(c.potenciaVelocidadCarga) : 1;
         const powerDelayTicks = Math.max(10, Math.round(24 / potenciaVelocidadCarga));
@@ -1048,6 +1100,7 @@
         if (card) card.dataset.view = 'home';
         if (home) home.hidden = false;
         if (picker) picker.hidden = true;
+        if (estado.lobbyPopoverActivo === 'config') requestAnimationFrame(() => posicionarPopoverSidebarLobby());
     }
 
     function renderizarPickerLobbyMd(sala) {
@@ -1446,6 +1499,7 @@
         ocultarTooltipLobby();
         lobbyMdAjusteActivo = ajuste;
         renderizarPickerLobbyMd(estado.sala);
+        if (estado.lobbyPopoverActivo === 'config') requestAnimationFrame(() => posicionarPopoverSidebarLobby());
     }
 
     let lobbyTipTimer = 0;
@@ -1579,11 +1633,15 @@
         const rect = anchor.getBoundingClientRect();
         const tipRect = tip.getBoundingClientRect();
         const pad = 10;
-        const cardEl = anchor.closest('#lobbyMatchdayCard');
-        let left = (cardEl ? cardEl.getBoundingClientRect().right : rect.right) + 10;
+        const panelEl = anchor.closest('#lobbyConfigPopoverHost') || anchor.closest('.lobby-side-panel') || anchor.closest('#lobbyMatchdayCard');
+        const panelRect = panelEl ? panelEl.getBoundingClientRect() : rect;
+        const enLadoDerecho = panelRect.left > window.innerWidth / 2;
+        let left = enLadoDerecho
+            ? (panelRect.left - tipRect.width - 10)
+            : (panelRect.right + 10);
         let top = rect.top + (rect.height - tipRect.height) / 2;
 
-        if (clave === 'equipos' || left + tipRect.width > window.innerWidth - pad) {
+        if (clave === 'equipos' || left < pad || left + tipRect.width > window.innerWidth - pad) {
             left = rect.left + (rect.width - tipRect.width) / 2;
             top = rect.top - tipRect.height - 10;
             if (top < pad) top = rect.bottom + 10;
@@ -1623,8 +1681,23 @@
         if ($('lobbyEstadioNombre')) {
             $('lobbyEstadioNombre').textContent = mapa.name || 'Cancha';
         }
+        if ($('btnEstadioCompactoNombre')) {
+            $('btnEstadioCompactoNombre').textContent = mapa.name || 'Cancha';
+        }
         if ($('modalEstadiosActual')) {
             $('modalEstadiosActual').textContent = `En uso: ${mapa.name || 'Cancha'}`;
+        }
+        if ($('mobileConfigMeta')) {
+            const nombreSala = sala.nombre || 'Sala';
+            const modoSala = sala.privada ? 'Privada' : 'Pública';
+            $('mobileConfigMeta').textContent = `${nombreSala} · ${modoSala}`;
+        }
+        if ($('mobileConfigPermiso')) {
+            $('mobileConfigPermiso').textContent = admin ? 'Administrador' : 'Solo lectura';
+        }
+        if ($('mobileChatMeta')) {
+            const nJug = Array.isArray(sala.jugadores) ? sala.jugadores.length : 0;
+            $('mobileChatMeta').textContent = `${sala.nombre || 'Sala'} · ${nJug} ${nJug === 1 ? 'conectado' : 'conectados'}`;
         }
         if ($('lobbyEstadioThumb')) {
             const thumbSrc = obtenerMiniaturaMapa(mapa);
@@ -1763,6 +1836,13 @@
             if (arco) {
                 arco.setAttribute('d', soloAdmin ? 'M8 11V7.5a4 4 0 0 1 8 0V11' : 'M8 11V7.5a4 4 0 0 1 7.6-1.7');
             }
+            const btnMovilSoloAdmin = $('btnMovilSoloAdminEquipos');
+            if (btnMovilSoloAdmin) {
+                btnMovilSoloAdmin.hidden = !admin;
+                btnMovilSoloAdmin.setAttribute('aria-pressed', String(soloAdmin));
+                btnMovilSoloAdmin.classList.toggle('lobby-mobile-tactica-btn--locked', soloAdmin);
+                btnMovilSoloAdmin.title = soloAdmin ? 'Solo admin arma equipos (tocar para liberar)' : 'Equipos libres (tocar para restringir a admin)';
+            }
         }
 
         document.querySelectorAll('#lobbyMatchdayCard [data-md-setting]').forEach(btn => {
@@ -1774,8 +1854,10 @@
 
         if (lobbyMdAjusteActivo) {
             renderizarPickerLobbyMd(sala);
+            if (estado.lobbyPopoverActivo === 'config') requestAnimationFrame(() => posicionarPopoverSidebarLobby());
         }
         actualizarDorsalRapidoLobby();
+        requestAnimationFrame(() => evaluarLayoutLobby());
     }
 
     function ciclarPresetAvatar(paso) {
@@ -2143,25 +2225,31 @@
     /* CONEXIÓN                  */
     /* ========================= */
 
-    function actualizarConexion(texto, clase) {
+    function actualizarConexion(texto, clase, titulo = '') {
         const etiqueta = $('estadoConexion');
+        if (!etiqueta) return;
         etiqueta.textContent = texto;
         etiqueta.className = `online-conexion ${clase || ''}`;
+        etiqueta.title = titulo || texto;
     }
 
     function refrescarIndicadorConexion() {
         if (!socket.connected) {
-            actualizarConexion('● Sin conexión, reintentando…', 'online-conexion--mal');
+            if (estado.salaId) {
+                actualizarConexion('—', 'online-conexion--mal', 'Sin conexión, reintentando…');
+            } else {
+                actualizarConexion('● Sin conexión, reintentando…', 'online-conexion--mal');
+            }
             return;
         }
         if (estado.salaId && estado.p2p && estado.p2p.enSala) {
             if (estado.p2p.soyHost) {
-                actualizarConexion('● Host · 0 ms', 'online-conexion--ok');
+                actualizarConexion('0', 'online-conexion--ok', 'Host · 0 ms');
                 return;
             }
-            const ms = Number.isFinite(estado.p2p.pingMs) ? `${estado.p2p.pingMs} ms` : '…';
+            const ms = Number.isFinite(estado.p2p.pingMs) ? String(Math.round(estado.p2p.pingMs)) : '—';
             const prefijo = estado.p2p.modo === 'p2p' ? 'P2P' : 'Relay';
-            actualizarConexion(`● ${prefijo} · ${ms}`, 'online-conexion--ok');
+            actualizarConexion(ms, 'online-conexion--ok', `${prefijo} · ${ms === '—' ? '…' : `${ms} ms`}`);
         }
     }
 
@@ -2397,6 +2485,8 @@
         if (!respuesta.reconectado) {
             $('chatMensajes').textContent = '';
             if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
+            if ($('mobileChatLista')) $('mobileChatLista').textContent = '';
+            if ($('mobileChatVacio')) $('mobileChatVacio').hidden = false;
             if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
             limpiarNotificaciones();
             if (motorPartido) motorPartido.reiniciarTodo();
@@ -2452,6 +2542,8 @@
         cerrarMenuAccionTactica();
         abrirModalEstadios(false);
         cerrarPickerLobbyMd();
+        cerrarPopoverSidebarLobby();
+        cerrarMobileModal();
         ocultarTooltipLobby();
         ocultarStatsJugador();
         estado.pendienteNuevoLider = null;
@@ -2459,12 +2551,16 @@
         detenerAnimacionPuntosFormacion();
         estado.puntosAnim.claveVista = '';
         if ($('chatPreviewFeed')) $('chatPreviewFeed').textContent = '';
+        if ($('mobileChatLista')) $('mobileChatLista').textContent = '';
+        if ($('mobileChatVacio')) $('mobileChatVacio').hidden = false;
         if (window.ChatEstadoOnline) window.ChatEstadoOnline.reiniciarEstadoChat(estado.chat);
         sincronizarUiChat();
         history.replaceState(null, '', window.location.pathname);
         $('vistaSala').hidden = true;
         $('vistaSalas').hidden = false;
-        document.body.classList.remove('online--en-sala');
+        document.body.classList.remove('online--en-sala', 'online--movil-lobby');
+        estado.modoMovilLobby = false;
+        actualizarIndicadorPausa(null);
         actualizarEstadoBody();
         refrescarIndicadorConexion();
         if (motivo) mostrarAviso($('avisoSalas'), motivo, 6000);
@@ -2502,7 +2598,7 @@
         }, { once: true });
     }
 
-    $('salirSala').addEventListener('click', confirmarSalirDeSala);
+    if ($('salirSala')) $('salirSala').addEventListener('click', confirmarSalirDeSala);
     if ($('panelBtnSalir')) $('panelBtnSalir').addEventListener('click', confirmarSalirDeSala);
 
     window.addEventListener('pagehide', () => {
@@ -2887,19 +2983,28 @@
         return `pts:${punt.jugadores.map(j => `${j.id}:${Math.round(Number(j.puntos) || 0)}`).join(',')}`;
     }
 
-    function buscarPuntosJugador(puntuacion, jugador) {
+    function buscarStatsJugador(puntuacion, jugador) {
         if (!puntuacion || !Array.isArray(puntuacion.jugadores) || !jugador) return null;
-        const porId = puntuacion.jugadores.find(j => j.id && j.id === jugador.id);
-        if (porId && Number.isFinite(Number(porId.puntos))) {
-            return Math.max(0, Math.round(Number(porId.puntos)));
+        let reg = puntuacion.jugadores.find(j => j.id && j.id === jugador.id);
+        if (!reg) {
+            const nombreNorm = String(jugador.nombre || '').trim().toLowerCase();
+            if (nombreNorm) {
+                reg = puntuacion.jugadores.find(j => String(j.nombre || '').trim().toLowerCase() === nombreNorm);
+            }
         }
-        const nombreNorm = String(jugador.nombre || '').trim().toLowerCase();
-        if (!nombreNorm) return null;
-        const porNombre = puntuacion.jugadores.find(j => String(j.nombre || '').trim().toLowerCase() === nombreNorm);
-        if (porNombre && Number.isFinite(Number(porNombre.puntos))) {
-            return Math.max(0, Math.round(Number(porNombre.puntos)));
-        }
-        return null;
+        if (!reg || !Number.isFinite(Number(reg.puntos))) return null;
+        return {
+            puntos: Math.max(0, Math.round(Number(reg.puntos))),
+            goles: Math.max(0, Math.round(Number(reg.goles) || 0)),
+            asistencias: Math.max(0, Math.round(Number(reg.asistencias) || 0)),
+            atajadas: Math.max(0, Math.round(Number(reg.atajadas) || 0)),
+            entroDeCambio: !!reg.entroDeCambio
+        };
+    }
+
+    function buscarPuntosJugador(puntuacion, jugador) {
+        const st = buscarStatsJugador(puntuacion, jugador);
+        return st ? st.puntos : null;
     }
 
     function detenerAnimacionPuntosFormacion() {
@@ -3186,6 +3291,24 @@
         head.append(identidad, ringWrap);
         tip.appendChild(head);
 
+        if (resumen.tieneDatos) {
+            const gaRow = crearElemento('div', 'jst-ga-row');
+            const golPill = crearElemento('div', 'jst-ga-chip jst-ga-chip--gol');
+            golPill.append(
+                crearSvgStat('pelota'),
+                crearElemento('strong', 'jst-ga-chip__val', String(resumen.stats.goles || 0)),
+                crearElemento('span', 'jst-ga-chip__lbl', (resumen.stats.goles || 0) === 1 ? 'Gol' : 'Goles')
+            );
+            const asistPill = crearElemento('div', 'jst-ga-chip jst-ga-chip--asist');
+            asistPill.append(
+                crearSvgStat('botines'),
+                crearElemento('strong', 'jst-ga-chip__val', String(resumen.stats.asistencias || 0)),
+                crearElemento('span', 'jst-ga-chip__lbl', (resumen.stats.asistencias || 0) === 1 ? 'Asistencia' : 'Asistencias')
+            );
+            gaRow.append(golPill, asistPill);
+            tip.appendChild(gaRow);
+        }
+
         const charts = crearElemento('div', 'jst-charts');
         charts.appendChild(crearRadarStatsSvg(resumen.radar, resumen.esMvp ? '#fbbf24' : colorAcento));
 
@@ -3279,8 +3402,10 @@
         limpiarPreviewFormacionEnCancha();
         ['red', 'blue'].forEach(eq => {
             const btn = $(eq === 'blue' ? 'btnFormacionAzul' : 'btnFormacionRojo');
+            const btnMovil = $(eq === 'blue' ? 'btnMovilFormacionAzul' : 'btnMovilFormacionRojo');
             const menu = $(eq === 'blue' ? 'menuFormacionAzul' : 'menuFormacionRojo');
             if (btn) btn.setAttribute('aria-expanded', 'false');
+            if (btnMovil) btnMovil.setAttribute('aria-expanded', 'false');
             if (menu) menu.hidden = true;
         });
     }
@@ -3602,6 +3727,7 @@
         esBanco = false,
         esMvp = false,
         puntos = null,
+        statsJugador = null,
         esLider = false,
         esBloqueado = false,
         esLiderElegible = false,
@@ -3625,11 +3751,16 @@
         if (jugador.admin) btn.dataset.admin = 'true';
 
         const tienePuntos = Number.isFinite(puntos);
+        const golesJ = statsJugador ? statsJugador.goles : 0;
+        const asistJ = statsJugador ? statsJugador.asistencias : 0;
+        const entroDeCambio = !!(statsJugador && statsJugador.entroDeCambio);
+        const extraGaLabel = `${entroDeCambio ? ', entró de cambio' : ''}${golesJ > 0 ? `, ${golesJ} ${golesJ === 1 ? 'gol' : 'goles'}` : ''}${asistJ > 0 ? `, ${asistJ} ${asistJ === 1 ? 'asistencia' : 'asistencias'}` : ''}`;
         btn.setAttribute(
             'aria-label',
-            `${jugador.nombre}${jugador.admin ? ', admin' : ''}${esLider ? ', líder' : ''}${esBloqueado ? ', bloqueado' : ''}${esMvp ? ' MVP' : ''}${tienePuntos ? `, ${puntos} puntos` : ''}${esBanco ? ' (en el banco)' : ''}${solicitudTexto ? `, solicita ${solicitudTexto}` : ''}`
+            `${jugador.nombre}${jugador.admin ? ', admin' : ''}${esLider ? ', líder' : ''}${esBloqueado ? ', bloqueado' : ''}${esMvp ? ' MVP' : ''}${tienePuntos ? `, ${puntos} puntos${extraGaLabel}` : ''}${esBanco ? ' (en el banco)' : ''}${solicitudTexto ? `, solicita ${solicitudTexto}` : ''}`
         );
 
+        const avatar = crearElemento('span', 'tactica-token__avatar');
         const disco = crearElemento('span', 'tactica-token__disco');
         const dorsal = jugador.avatar || numero || '';
         disco.textContent = dorsal;
@@ -3644,6 +3775,7 @@
             disco.style.color = '#f8fafc';
             disco.style.borderColor = '#64748b';
         }
+        avatar.appendChild(disco);
 
         const etiqueta = crearElemento('span', 'tactica-token__nombre');
         if (jugador.admin) {
@@ -3659,7 +3791,7 @@
             etiqueta.appendChild(icoLid);
         }
         etiqueta.appendChild(crearElemento('span', 'tactica-token__nombre-txt', jugador.nombre));
-        btn.append(disco, etiqueta);
+        btn.append(avatar, etiqueta);
         if (solicitudTexto) {
             const badgeSol = crearElemento('span', 'tactica-token__solicitud');
             badgeSol.title = `Solicitó unirse a ${solicitudTexto}`;
@@ -3675,25 +3807,75 @@
             badgeBloq.appendChild(crearSvgIcono('candado-cerrado', { className: 'ui-svg', size: 11, emblema: true }));
             btn.appendChild(badgeBloq);
         }
+        if (tienePuntos && (golesJ > 0 || asistJ > 0)) {
+            const gaWrap = crearElemento('span', 'tactica-token__ga');
+            const agregarGrupoGa = (tipo, cantidad, claseExtra, singular, plural) => {
+                const total = Math.max(0, Math.round(Number(cantidad) || 0));
+                if (total <= 0) return;
+                const item = crearElemento('span', `tactica-token__ga-item ${claseExtra}`);
+                item.title = `${total} ${total === 1 ? singular : plural}`;
+                if (total <= 4) {
+                    item.classList.add('tactica-token__ga-item--stack');
+                    for (let i = 0; i < total; i += 1) {
+                        const ico = crearElemento('span', 'tactica-token__ga-ico');
+                        ico.style.zIndex = String(i + 1);
+                        ico.appendChild(crearSvgStat(tipo));
+                        item.appendChild(ico);
+                    }
+                } else {
+                    item.classList.add('tactica-token__ga-item--capped');
+                    const ico = crearElemento('span', 'tactica-token__ga-ico');
+                    ico.appendChild(crearSvgStat(tipo));
+                    item.append(ico, crearElemento('span', 'tactica-token__ga-num', String(total)));
+                }
+                gaWrap.appendChild(item);
+            };
+            agregarGrupoGa('pelota', golesJ, 'tactica-token__ga-item--gol', 'gol', 'goles');
+            agregarGrupoGa('botines', asistJ, 'tactica-token__ga-item--asist', 'asistencia', 'asistencias');
+            if (esBanco) {
+                btn.appendChild(gaWrap);
+            } else {
+                avatar.appendChild(gaWrap);
+            }
+        }
+        if (tienePuntos && entroDeCambio) {
+            const badgeCambio = crearElemento('span', 'tactica-token__cambio');
+            badgeCambio.title = 'Entró de cambio';
+            const arrowSvg = crearSvgNs('svg', { viewBox: '0 0 16 16', class: 'tactica-token__cambio-svg', 'aria-hidden': 'true' });
+            arrowSvg.appendChild(crearSvgNs('path', {
+                d: 'M8 12.5V3.5M4.5 7L8 3.5L11.5 7',
+                fill: 'none',
+                stroke: 'currentColor',
+                'stroke-width': 2.2,
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round'
+            }));
+            badgeCambio.appendChild(arrowSvg);
+            if (esBanco) {
+                btn.appendChild(badgeCambio);
+            } else {
+                avatar.appendChild(badgeCambio);
+            }
+        }
         if (tienePuntos) {
             const badgePts = crearElemento('span', `tactica-token__puntos${esMvp ? ' tactica-token__puntos--mvp' : ''}`);
             badgePts.dataset.puntosObjetivo = String(puntos);
             badgePts.dataset.jugadorId = jugador.id;
-            badgePts.title = esMvp ? `MVP del último partido · ${puntos} pts` : `${puntos} puntos en el último partido`;
-            if (esMvp) {
-                badgePts.appendChild(crearSvgIcono('mvp', { className: 'ui-svg tactica-token__puntos-ico', size: 11 }));
-            }
+            const gaTitle = `${entroDeCambio ? ' · Entró de cambio' : ''}${golesJ > 0 ? ` · ${golesJ} ${golesJ === 1 ? 'gol' : 'goles'}` : ''}${asistJ > 0 ? ` · ${asistJ} ${asistJ === 1 ? 'asistencia' : 'asistencias'}` : ''}`;
+            badgePts.title = esMvp ? `MVP del último partido · ${puntos}P${gaTitle}` : `${puntos}P en el último partido${gaTitle}`;
             const valorInicial = estado.puntosAnim.enCurso ? 0 : puntos;
             badgePts.append(
                 crearElemento('span', 'tactica-token__puntos-val', String(valorInicial)),
-                crearElemento('span', 'tactica-token__puntos-lbl', 'pts')
+                crearElemento('span', 'tactica-token__puntos-lbl', 'P')
             );
-            btn.appendChild(badgePts);
+            if (esBanco) {
+                btn.appendChild(badgePts);
+            } else {
+                avatar.appendChild(badgePts);
+            }
             if (esMvp && estado.puntosAnim.mvpCelebrandoId === jugador.id && performance.now() < estado.puntosAnim.mvpCelebrandoHasta) {
                 btn.classList.add('tactica-token--mvp-celebrando');
             }
-        } else if (esMvp) {
-            btn.appendChild(crearBadgeMvp('tactica-token__mvp'));
         }
 
         btn.addEventListener('pointerenter', evento => mostrarStatsJugador(jugador, equipo, evento));
@@ -3813,8 +3995,10 @@
 
         const renderizarMenuFormacion = (equipo, cantidad, club) => {
             const btn = $(equipo === 'blue' ? 'btnFormacionAzul' : 'btnFormacionRojo');
+            const btnMovil = $(equipo === 'blue' ? 'btnMovilFormacionAzul' : 'btnMovilFormacionRojo');
             const menu = $(equipo === 'blue' ? 'menuFormacionAzul' : 'menuFormacionRojo');
             const btnLock = $(equipo === 'blue' ? 'btnBloquearFormacionAzul' : 'btnBloquearFormacionRojo');
+            const btnMovilLock = $(equipo === 'blue' ? 'btnMovilBloquearAzul' : 'btnMovilBloquearRojo');
             if (!btn || !menu) return;
 
             const permForm = yo && Formacion && typeof Formacion.puedeEditarFormacionEquipo === 'function'
@@ -3826,6 +4010,10 @@
             btn.title = !permForm.ok
                 ? (permForm.error || 'Solo podés cambiar la formación de tu propio equipo')
                 : (cantidad > 0 ? `Elegir formación básica (${cantidad} jugadores)` : 'Sumá jugadores al equipo');
+            if (btnMovil) {
+                btnMovil.disabled = !habilitado;
+                btnMovil.title = btn.title;
+            }
 
             if (btnLock) {
                 const esLiderEq = !!(!bloqueado && yo && lideres[equipo] === yo.id);
@@ -3847,6 +4035,18 @@
                         ? 'Equipo bloqueado: todo restringido salvo para el líder y el admin (clic para desbloquear)'
                         : 'Equipo libre: cualquiera puede entrar, mover posiciones (incluido al líder) y sacar compañeros salvo al líder (clic para bloquear)')
                     : 'Equipo bloqueado: todo restringido salvo para el líder y el admin';
+
+                if (btnMovilLock) {
+                    btnMovilLock.hidden = btnLock.hidden;
+                    btnMovilLock.disabled = btnLock.disabled;
+                    btnMovilLock.classList.toggle('lobby-mobile-tactica-btn--locked', estaBloqEq);
+                    btnMovilLock.setAttribute('aria-pressed', estaBloqEq ? 'true' : 'false');
+                    btnMovilLock.title = btnLock.title;
+                    btnMovilLock.textContent = '';
+                    btnMovilLock.append(
+                        crearSvgIcono(estaBloqEq ? 'candado-cerrado' : 'candado-abierto', { className: 'ui-svg', size: 16 })
+                    );
+                }
             }
 
             if (!habilitado && formacionMenuAbierto === equipo) {
@@ -3898,6 +4098,7 @@
             const abierto = habilitado && formacionMenuAbierto === equipo;
             menu.hidden = !abierto;
             btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+            if (btnMovil) btnMovil.setAttribute('aria-expanded', abierto ? 'true' : 'false');
         };
 
         renderizarMenuFormacion('red', rojos.length, clubRed);
@@ -3917,7 +4118,9 @@
                 btn.hidden = false;
                 btn.dataset.modoSolicitar = '0';
                 btn.classList.remove('tactica-join-btn--solicitado');
-                btn.textContent = 'Ir al banco';
+                const txtBanco = btn.querySelector('.tactica-banco-btn__txt');
+                if (txtBanco) txtBanco.textContent = 'Ir al banco';
+                else btn.textContent = 'Ir al banco';
                 return;
             }
             const cantEq = eq === 'red' ? rojos.length : azules.length;
@@ -3946,6 +4149,25 @@
             }
         });
 
+        [['red', 'tacticaTeamBtnRojo', rojos.length, nombreCortoRojo], ['blue', 'tacticaTeamBtnAzul', azules.length, nombreCortoAzul]].forEach(([eq, elId, cantEq, nombreCorto]) => {
+            const el = $(elId);
+            if (!el) return;
+            const soyDeEste = !!(yo && yo.equipo === eq);
+            const equipoLleno = !!(sala.maxPorEquipo && sala.maxPorEquipo > 0 && cantEq >= sala.maxPorEquipo);
+            const equipoBloqueado = !!bloqueoFormacionEquipo[eq];
+            const puedeDirecto = !!(yo && !soyDeEste && (admin || (!bloqueado && !equipoBloqueado && !equipoLleno)));
+            const puedeSolicitar = !!(yo && !soyDeEste && !puedeDirecto && !miEquipo);
+            el.classList.toggle('tactica-pitch-team--actual', soyDeEste);
+            el.classList.toggle('tactica-pitch-team--joinable', puedeDirecto || puedeSolicitar);
+            el.classList.toggle('tactica-pitch-team--bloqueado', !soyDeEste && !puedeDirecto && !puedeSolicitar);
+            el.dataset.modoSolicitar = puedeSolicitar ? '1' : '0';
+            if (estado.modoMovilLobby) {
+                el.title = soyDeEste
+                    ? `Tu equipo (${nombreCorto})`
+                    : (puedeDirecto ? `Tocar para unirte a ${nombreCorto}` : (puedeSolicitar ? `Solicitar ingreso a ${nombreCorto}` : `${nombreCorto} (bloqueado)`));
+            }
+        });
+
         const mostrarPuntosEnFichas = !sala.partido && !!puntuacion && Array.isArray(puntuacion.jugadores) && puntuacion.jugadores.length > 0;
         if (sala.partido) {
             detenerAnimacionPuntosFormacion();
@@ -3964,7 +4186,8 @@
                 const esBloqueado = !!jugador.bloqueadoTactica;
                 const esLiderElegible = !!(pendLider && equipo === pendLider.equipoOrigen && yo && jugador.id !== yo.id);
                 const esClickeable = esLiderElegible;
-                const puntosJugador = mostrarPuntosEnFichas ? buscarPuntosJugador(puntuacion, jugador) : null;
+                const statsJugador = mostrarPuntosEnFichas ? buscarStatsJugador(puntuacion, jugador) : null;
+                const puntosJugador = statsJugador ? statsJugador.puntos : null;
                 const token = crearTokenTactica(jugador, {
                     equipo,
                     club,
@@ -3974,6 +4197,7 @@
                     esBanco: false,
                     esMvp: !!(mvpId && jugador.id === mvpId),
                     puntos: puntosJugador,
+                    statsJugador,
                     esLider,
                     esBloqueado,
                     esLiderElegible,
@@ -4002,7 +4226,8 @@
                 if (solRed) eqPedidos.push({ eq: 'red', nombre: nombreCortoRojo });
                 if (solBlue) eqPedidos.push({ eq: 'blue', nombre: nombreCortoAzul });
                 const solicitudTexto = eqPedidos.map(p => p.nombre).join('/');
-                const puntosJugador = mostrarPuntosEnFichas ? buscarPuntosJugador(puntuacion, jugador) : null;
+                const statsJugador = mostrarPuntosEnFichas ? buscarStatsJugador(puntuacion, jugador) : null;
+                const puntosJugador = statsJugador ? statsJugador.puntos : null;
 
                 const token = crearTokenTactica(jugador, {
                     equipo: null,
@@ -4013,6 +4238,7 @@
                     esBanco: true,
                     esMvp: !!(mvpId && jugador.id === mvpId),
                     puntos: puntosJugador,
+                    statsJugador,
                     esClickeable: false,
                     solicitudTexto
                 });
@@ -4454,14 +4680,82 @@
         }
 
         actualizarBotonPelotaPractica(linea.ultima());
-        if ($('btnPractica')) {
-            const btnPractica = $('btnPractica');
-            if (enPartido && !enPractica) {
+        sincronizarBotonesPlayLobby(sala);
+        actualizarIndicadorPausa(sala);
+        actualizarVisibilidadControlesTactiles();
+    }
+
+    function sincronizarBotonesPlayLobby(sala = estado.sala) {
+        const btnPlay = $('iniciarDetener');
+        if (!btnPlay || !sala) return;
+        const btnPractica = $('btnPractica');
+        const btnJugar = $('btnJugarVolver');
+        const playRow = btnPlay.closest('.lobby-play-row');
+        const admin = soyAdmin();
+        const enPartido = !!sala.partido;
+        const enPractica = !!(enPartido && sala.partido.practica);
+        const enPartidoReal = !!(enPartido && !enPractica);
+        const enMiPractica = estoyParticipandoEnPractica(sala);
+
+        if (estado.modoMovilLobby && window.LayoutLobbyOnline && typeof window.LayoutLobbyOnline.calcularBotonesPlayMovil === 'function') {
+            const mob = window.LayoutLobbyOnline.calcularBotonesPlayMovil({
+                admin,
+                enPartidoReal,
+                enPractica,
+                enMiPractica,
+                pausado: !!(enPartidoReal && sala.partido && sala.partido.pausado)
+            });
+            if (playRow) {
+                playRow.dataset.mobilePlayMode = mob.modo;
+                playRow.classList.remove('lobby-play-row--solo', 'lobby-play-row--match-admin');
+            }
+            if (btnJugar) {
+                btnJugar.hidden = !mob.jugarVisible;
+                btnJugar.disabled = !mob.jugarVisible;
+                btnJugar.textContent = mob.jugarTexto;
+                btnJugar.title = mob.jugarTexto === 'PRÁCTICA' ? 'Volver a la cancha de práctica' : 'Volver a la cancha';
+            }
+            btnPlay.hidden = !mob.playVisible;
+            btnPlay.disabled = !mob.playVisible;
+            btnPlay.textContent = mob.playTexto;
+            if (enPartidoReal) {
+                const estaPausado = !!sala.partido.pausado;
+                btnPlay.classList.remove('ssf-button-primary');
+                btnPlay.classList.toggle('lobby-play-btn--pausado', estaPausado);
+            } else {
+                btnPlay.classList.add('ssf-button-primary');
+                btnPlay.classList.remove('lobby-play-btn--pausado');
+            }
+            if (btnPractica) {
+                btnPractica.hidden = !mob.practicaVisible;
+                btnPractica.disabled = !mob.practicaVisible;
+                btnPractica.textContent = mob.practicaTexto;
+                btnPractica.classList.toggle('lobby-practice-btn--exit', !!mob.practicaSalida);
+                btnPractica.title = mob.practicaSalida
+                    ? (enPartidoReal ? 'Detener el partido actual' : 'Salir de práctica y volver a la sala')
+                    : 'Entrar a practicar libremente en el estadio elegido';
+            }
+            return;
+        }
+
+        if (playRow) delete playRow.dataset.mobilePlayMode;
+        if (btnJugar) {
+            const mostrarJugar = enPartidoReal || (enPractica && enMiPractica);
+            btnJugar.hidden = !mostrarJugar;
+            btnJugar.disabled = !mostrarJugar;
+            btnJugar.textContent = 'JUGAR';
+            btnJugar.title = 'Volver a la cancha';
+        }
+
+        if (btnPractica) {
+            if (enPartidoReal) {
+                btnPractica.hidden = !admin;
                 btnPractica.textContent = 'DETENER';
-                btnPractica.title = admin ? 'Detener el partido actual' : 'Solo el admin puede detener el partido';
+                btnPractica.title = 'Detener el partido actual';
                 btnPractica.classList.add('lobby-practice-btn--exit');
                 btnPractica.disabled = !admin;
             } else if (enPractica) {
+                btnPractica.hidden = false;
                 if (enMiPractica) {
                     btnPractica.textContent = 'SALIR DE PRÁCTICA';
                     btnPractica.title = 'Salir de práctica y volver a la sala';
@@ -4474,6 +4768,7 @@
                     btnPractica.disabled = false;
                 }
             } else {
+                btnPractica.hidden = false;
                 btnPractica.textContent = 'PRÁCTICA';
                 btnPractica.title = 'Entrar a practicar libremente en el estadio elegido';
                 btnPractica.classList.remove('lobby-practice-btn--exit');
@@ -4481,17 +4776,23 @@
             }
         }
 
-        const btnPlay = $('iniciarDetener');
-        const playRow = btnPlay.closest('.lobby-play-row');
         btnPlay.hidden = !admin;
         btnPlay.disabled = !admin;
-        if (playRow) playRow.classList.toggle('lobby-play-row--solo', !admin);
-        if (enPartido && !enPractica) {
-            btnPlay.textContent = sala.partido.pausado ? 'REANUDAR' : 'PAUSAR';
+        if (enPartidoReal) {
+            const estaPausado = !!sala.partido.pausado;
+            btnPlay.textContent = estaPausado ? 'REANUDAR' : 'PAUSAR';
             btnPlay.classList.remove('ssf-button-primary');
+            btnPlay.classList.toggle('lobby-play-btn--pausado', estaPausado);
         } else {
             btnPlay.textContent = 'PLAY';
             btnPlay.classList.add('ssf-button-primary');
+            btnPlay.classList.remove('lobby-play-btn--pausado');
+        }
+
+        if (playRow) {
+            const visibles = [btnJugar, btnPlay, btnPractica].filter(b => b && !b.hidden).length;
+            playRow.classList.toggle('lobby-play-row--solo', visibles <= 1);
+            playRow.classList.toggle('lobby-play-row--match-admin', visibles >= 3);
         }
     }
 
@@ -5403,7 +5704,7 @@
                     crearGrupoStatIconos('guantes', j.atajadas || 0, 'Salvadas')
                 );
 
-                const pts = crearElemento('span', 'lobby-score-pts', `${j.puntos} pts`);
+                const pts = crearElemento('span', 'lobby-score-pts', `${j.puntos}P`);
                 const der = crearElemento('span', 'lobby-score-right');
                 der.append(stats, pts);
                 fila.append(izq, der);
@@ -5485,58 +5786,211 @@
         mostrarPanel(true);
     }
 
-    function dibujarGolesLobby(sala) {
-        const lista = $('lobbyGolesLista');
-        if (!lista) return;
+    function formatearTiempoExactoGol(gol) {
+        if (window.RepeticionOnline && typeof window.RepeticionOnline.formatearTiempoGol === 'function') {
+            return window.RepeticionOnline.formatearTiempoGol(gol);
+        }
+        if (!gol) return '00:00';
+        const suf = gol.extra ? ' +' : '';
+        if (Number.isFinite(Number(gol.tiempoSeg)) && Number(gol.tiempoSeg) >= 0) {
+            const total = Math.floor(Number(gol.tiempoSeg));
+            const mins = Math.floor(total / 60);
+            const secs = total % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}${suf}`;
+        }
+        if (Number.isFinite(Number(gol.minuto)) && Number(gol.minuto) > 0) {
+            return `${String(Math.max(0, Math.floor(Number(gol.minuto)) - 1)).padStart(2, '0')}:00${suf}`;
+        }
+        return `00:00${suf}`;
+    }
 
+    function obtenerContextoGolesLobby(sala) {
+        const enPartido = !!(sala && sala.partido);
         const enPartidoReal = !!(sala && sala.partido && !sala.partido.practica);
         const resumenActivo = resumenJugadorActivo();
         const resultado = resumenActivo && sala && sala.ultimoResultado ? sala.ultimoResultado : null;
         const goles = enPartidoReal
             ? (Array.isArray(sala.partido.goles) ? sala.partido.goles : [])
             : (resultado && Array.isArray(resultado.goles) ? resultado.goles : []);
-        lista.textContent = '';
+        const marcador = enPartidoReal && sala.partido.marcador
+            ? sala.partido.marcador
+            : (resultado && resultado.marcador ? resultado.marcador : { red: 0, blue: 0 });
+        const { clubRed, clubBlue } = obtenerClubesSala(sala);
+        const tieneReplays = !enPartido && !!(estado.specReplay.abierto && estado.specReplay.goles && estado.specReplay.goles.length > 0);
+        return { goles, enPartido, enPartidoReal, resumenActivo, marcador, clubRed, clubBlue, tieneReplays };
+    }
 
-        if (!enPartidoReal && !resumenActivo) {
-            lista.hidden = true;
-            lista.classList.remove('lobby-matchup-goles--vacio');
+    function posicionarMenuGolesLobby() {
+        const menu = $('lobbyGolesMenu');
+        const btn = $('btnVerGolesMarcador');
+        if (!menu || menu.hidden || !btn) return;
+        const rect = btn.getBoundingClientRect();
+        const card = btn.closest('.lobby-center-actions') || btn;
+        const cardRect = card.getBoundingClientRect();
+        const margen = 12;
+        const menuW = Math.min(350, window.innerWidth - margen * 2);
+        menu.style.width = `${menuW}px`;
+        const menuH = Math.min(menu.offsetHeight || 280, window.innerHeight - margen * 2);
+
+        const enLadoDerecho = cardRect.left > window.innerWidth / 2;
+        let left = enLadoDerecho
+            ? (cardRect.left - menuW - 12)
+            : (cardRect.right + 12);
+        let top = cardRect.top;
+        if (left < margen || left + menuW + margen > window.innerWidth) {
+            left = Math.max(margen, Math.min(rect.left, window.innerWidth - menuW - margen));
+            top = rect.bottom + 8;
+        }
+        if (top + menuH + margen > window.innerHeight) {
+            top = Math.max(margen, window.innerHeight - menuH - margen);
+        }
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(top)}px`;
+    }
+
+    function cerrarMenuGolesLobby() {
+        estado.golesMenuAbierto = false;
+        const menu = $('lobbyGolesMenu');
+        const btn = $('btnVerGolesMarcador');
+        if (menu) menu.hidden = true;
+        if (btn) {
+            btn.setAttribute('aria-expanded', 'false');
+            btn.classList.remove('lobby-ver-goles-btn--activo');
+        }
+    }
+
+    function renderizarMenuGolesLobby(sala) {
+        const menu = $('lobbyGolesMenu');
+        if (!menu) return;
+        const ctx = obtenerContextoGolesLobby(sala);
+        menu.textContent = '';
+
+        const head = crearElemento('div', 'lobby-goles-menu__head');
+        const headInfo = crearElemento('div', 'lobby-goles-menu__title-wrap');
+        headInfo.append(
+            crearElemento('strong', 'lobby-goles-menu__title', 'Goles del partido'),
+            crearElemento(
+                'span',
+                'lobby-goles-menu__score',
+                `${ctx.clubRed.sigla || 'LOC'} ${ctx.marcador.red || 0} - ${ctx.marcador.blue || 0} ${ctx.clubBlue.sigla || 'VIS'}`
+            )
+        );
+        const btnCerrar = crearElemento('button', 'lobby-goles-menu__close', '×');
+        btnCerrar.type = 'button';
+        btnCerrar.setAttribute('aria-label', 'Cerrar menú de goles');
+        btnCerrar.addEventListener('click', () => cerrarMenuGolesLobby());
+        head.append(headInfo, btnCerrar);
+        menu.appendChild(head);
+
+        const body = crearElemento('div', 'lobby-goles-menu__list');
+        if (!ctx.goles.length) {
+            body.appendChild(crearElemento('p', 'lobby-goles-menu__empty', 'Todavía no hay goles registrados.'));
+        } else {
+            ctx.goles.forEach((gol, indice) => {
+                const esAzul = gol.equipo === 'blue';
+                const fila = crearElemento('div', `lobby-goles-item lobby-goles-item--${esAzul ? 'blue' : 'red'}`);
+
+                const tiempoEl = crearElemento('span', 'lobby-goles-item__time', formatearTiempoExactoGol(gol));
+
+                const detalle = crearElemento('div', 'lobby-goles-item__info');
+                const lineaAutor = crearElemento('div', 'lobby-goles-item__autor-row');
+                const icoGol = crearElemento('span', 'lobby-goles-item__ico');
+                icoGol.appendChild(crearSvgStat('pelota'));
+                const autorTexto = `${gol.autor || (esAzul ? ctx.clubBlue.nombre : ctx.clubRed.nombre)}${gol.enContra ? ' (EC)' : ''}${gol.golazo ? ' ★' : ''}`;
+                const siglaEquipo = esAzul ? (ctx.clubBlue.sigla || 'VIS') : (ctx.clubRed.sigla || 'LOC');
+                lineaAutor.append(
+                    icoGol,
+                    crearElemento('span', 'lobby-goles-item__autor', autorTexto),
+                    crearElemento('span', 'lobby-goles-item__club', siglaEquipo)
+                );
+                detalle.appendChild(lineaAutor);
+
+                if (gol.asistente) {
+                    const lineaAsist = crearElemento('div', 'lobby-goles-item__asist');
+                    const icoAsist = crearElemento('span', 'lobby-goles-item__ico lobby-goles-item__ico--asist');
+                    icoAsist.appendChild(crearSvgStat('botines'));
+                    lineaAsist.append(
+                        icoAsist,
+                        crearElemento('span', '', `Asist. ${gol.asistente}`)
+                    );
+                    detalle.appendChild(lineaAsist);
+                }
+
+                fila.append(tiempoEl, detalle);
+
+                const puedeVerReplay = !ctx.enPartidoReal && !ctx.enPartido && !!gol.tieneReplay;
+                if (puedeVerReplay) {
+                    const btnRep = crearElemento('button', 'lobby-goles-item__replay');
+                    btnRep.type = 'button';
+                    btnRep.dataset.golIndice = String(indice);
+                    btnRep.setAttribute('aria-label', `Ver repetición del gol de ${gol.autor || 'jugador'} al ${formatearTiempoExactoGol(gol)}`);
+                    btnRep.append(
+                        crearElemento('span', 'lobby-goles-item__play', '▶'),
+                        crearElemento('span', '', 'Replay')
+                    );
+                    btnRep.addEventListener('click', () => {
+                        cerrarMenuGolesLobby();
+                        verGolReplayPostPartido(indice);
+                    });
+                    fila.appendChild(btnRep);
+                }
+
+                body.appendChild(fila);
+            });
+        }
+        menu.appendChild(body);
+
+        if (ctx.tieneReplays) {
+            const foot = crearElemento('div', 'lobby-goles-menu__foot');
+            const btnTodas = crearElemento('button', 'lobby-goles-menu__all-btn', 'Ver repeticiones en cancha');
+            btnTodas.type = 'button';
+            btnTodas.addEventListener('click', () => {
+                cerrarMenuGolesLobby();
+                estado.lobbyVistaPostPartido = 'replay';
+                estado.specReplay.replegado = false;
+                sincronizarShellTacticaYReplay(estado.sala);
+                cargarClipSpecReplay(estado.specReplay.indice);
+            });
+            foot.appendChild(btnTodas);
+            menu.appendChild(foot);
+        }
+    }
+
+    function toggleMenuGolesLobby(forzar = null) {
+        const menu = $('lobbyGolesMenu');
+        const btn = $('btnVerGolesMarcador');
+        if (!menu || !btn || !estado.sala) return;
+        const abrir = typeof forzar === 'boolean' ? forzar : !estado.golesMenuAbierto;
+        if (!abrir) {
+            cerrarMenuGolesLobby();
             return;
         }
+        cerrarPopoverSidebarLobby();
+        estado.golesMenuAbierto = true;
+        renderizarMenuGolesLobby(estado.sala);
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        btn.classList.add('lobby-ver-goles-btn--activo');
+        posicionarMenuGolesLobby();
+    }
 
-        if (!goles.length) {
-            lista.hidden = true;
-            lista.classList.remove('lobby-matchup-goles--vacio');
-            return;
-        }
-        lista.hidden = false;
+    function dibujarGolesLobby(sala) {
+        const btn = $('btnVerGolesMarcador');
+        if (!btn) return;
+        const ctx = obtenerContextoGolesLobby(sala);
+        btn.hidden = !sala;
+        btn.classList.toggle('lobby-ver-goles-btn--con-goles', ctx.goles.length > 0);
+        btn.setAttribute('aria-expanded', estado.golesMenuAbierto ? 'true' : 'false');
+        btn.classList.toggle('lobby-ver-goles-btn--activo', estado.golesMenuAbierto);
 
-        lista.classList.remove('lobby-matchup-goles--vacio');
-        const enPartido = !!(sala && sala.partido);
-        const colRed = crearElemento('div', 'lobby-matchup-goles__col lobby-matchup-goles__col--red');
-        const colBlue = crearElemento('div', 'lobby-matchup-goles__col lobby-matchup-goles__col--blue');
-
-        goles.forEach((gol, indice) => {
-            const minTexto = gol.minuto ? `${gol.minuto}'${gol.extra ? '+' : ''}` : '';
-            const autorTexto = `${gol.autor || 'Gol'}${gol.enContra ? ' (EC)' : ''}${gol.golazo ? ' ★' : ''}`;
-            const puedeVer = !enPartidoReal && !enPartido && !!gol.tieneReplay;
-            const chip = crearElemento(
-                puedeVer ? 'button' : 'span',
-                `lobby-goal-chip lobby-goal-chip--${gol.equipo === 'blue' ? 'blue' : 'red'}`
-            );
-            if (puedeVer) {
-                chip.type = 'button';
-                chip.dataset.golIndice = String(indice);
-                chip.setAttribute('aria-label', `Ver replay del gol de ${gol.autor || 'jugador'} ${minTexto}`.trim());
-                chip.title = 'Click para ver el replay del gol';
-                chip.addEventListener('click', () => verGolReplayPostPartido(indice));
+        if (estado.golesMenuAbierto) {
+            if (!sala || !estado.panelVisible) {
+                cerrarMenuGolesLobby();
+            } else {
+                renderizarMenuGolesLobby(sala);
+                posicionarMenuGolesLobby();
             }
-            if (minTexto) chip.appendChild(crearElemento('span', 'lobby-goal-chip__min', minTexto));
-            chip.appendChild(crearElemento('span', 'lobby-goal-chip__autor', autorTexto));
-            if (puedeVer) chip.appendChild(crearElemento('span', 'lobby-goal-chip__play', '▶'));
-            (gol.equipo === 'blue' ? colBlue : colRed).appendChild(chip);
-        });
-
-        lista.append(colRed, colBlue);
+        }
     }
 
     function limpiarSpecReplay() {
@@ -5977,32 +6431,44 @@
             }
         });
     }
-    [['red', 'btnFormacionRojo', 'menuFormacionRojo'], ['blue', 'btnFormacionAzul', 'menuFormacionAzul']].forEach(([equipo, btnId, menuId]) => {
-        const btn = $(btnId);
-        if (!btn) return;
-        btn.addEventListener('click', evento => {
+    [['red', 'btnFormacionRojo', 'btnMovilFormacionRojo', 'menuFormacionRojo'], ['blue', 'btnFormacionAzul', 'btnMovilFormacionAzul', 'menuFormacionAzul']].forEach(([equipo, btnId, btnMovilId, menuId]) => {
+        const alternar = (evento, origenBtn) => {
             evento.stopPropagation();
-            if (!estado.sala || btn.disabled) return;
+            if (!estado.sala || !origenBtn || origenBtn.disabled) return;
             const abrir = formacionMenuAbierto !== equipo;
             cerrarMenuFormacion();
             if (abrir) {
                 formacionMenuAbierto = equipo;
-                btn.setAttribute('aria-expanded', 'true');
+                if ($(btnId)) $(btnId).setAttribute('aria-expanded', 'true');
+                if ($(btnMovilId)) $(btnMovilId).setAttribute('aria-expanded', 'true');
                 if ($(menuId)) $(menuId).hidden = false;
             }
-        });
-    });
-    [['red', 'btnBloquearFormacionRojo'], ['blue', 'btnBloquearFormacionAzul']].forEach(([equipo, btnId]) => {
+        };
         const btn = $(btnId);
-        if (!btn) return;
-        btn.addEventListener('click', evento => {
+        if (btn) btn.addEventListener('click', evento => alternar(evento, btn));
+        const btnMovil = $(btnMovilId);
+        if (btnMovil) btnMovil.addEventListener('click', evento => alternar(evento, btnMovil));
+    });
+    [['red', 'btnBloquearFormacionRojo', 'btnMovilBloquearRojo'], ['blue', 'btnBloquearFormacionAzul', 'btnMovilBloquearAzul']].forEach(([equipo, btnId, btnMovilId]) => {
+        const disparar = (evento, origenBtn) => {
             evento.stopPropagation();
-            if (!estado.sala || btn.disabled) return;
+            if (!estado.sala || !origenBtn || origenBtn.disabled) return;
             cerrarMenuFormacion();
             cerrarMenuAccionTactica();
             accion('sala:bloquearFormacion', { equipo });
-        });
+        };
+        const btn = $(btnId);
+        if (btn) btn.addEventListener('click', evento => disparar(evento, btn));
+        const btnMovil = $(btnMovilId);
+        if (btnMovil) btnMovil.addEventListener('click', evento => disparar(evento, btnMovil));
     });
+    if ($('btnMovilSoloAdminEquipos')) {
+        $('btnMovilSoloAdminEquipos').addEventListener('click', evento => {
+            evento.stopPropagation();
+            const desktopBtn = $('btnSoloAdminEquipos');
+            if (desktopBtn) desktopBtn.click();
+        });
+    }
     if ($('btnCancelarNuevoLider')) {
         $('btnCancelarNuevoLider').addEventListener('click', evento => {
             evento.stopPropagation();
@@ -6012,7 +6478,7 @@
     }
     window.addEventListener('pointerdown', evento => {
         if (formacionMenuAbierto) {
-            if (!evento.target || !evento.target.closest || !evento.target.closest('.tactica-formacion-picker')) {
+            if (!evento.target || !evento.target.closest || (!evento.target.closest('.tactica-formacion-picker') && !evento.target.closest('.lobby-mobile-tactica-bar'))) {
                 cerrarMenuFormacion();
             }
         }
@@ -6033,6 +6499,23 @@
                 return;
             }
             iniciarCambioEquipoPropio(btn.dataset.tacticaUnirme || null);
+        });
+    });
+    document.querySelectorAll('[data-mobile-join]').forEach(el => {
+        el.addEventListener('click', evento => {
+            if (!estado.modoMovilLobby || !estado.sala || !estado.tuId) return;
+            evento.stopPropagation();
+            const eq = el.dataset.mobileJoin || '';
+            if (!eq) return;
+            const yo = estado.sala.jugadores.find(j => j.id === estado.tuId);
+            if (!yo || yo.equipo === eq) return;
+            if (el.dataset.modoSolicitar === '1') {
+                accion('sala:solicitarEquipo', { equipo: eq });
+                return;
+            }
+            if (el.classList.contains('tactica-pitch-team--joinable')) {
+                iniciarCambioEquipoPropio(eq);
+            }
         });
     });
     document.querySelectorAll('[data-solicitar-equipo]').forEach(btn => {
@@ -6330,28 +6813,804 @@
             if (gol) verGolReplayPostPartido(gol.indiceOriginal);
         });
     }
-    if ($('btnVolverFormaciones')) {
-        $('btnVolverFormaciones').addEventListener('click', () => {
-            estado.lobbyVistaPostPartido = 'formacion';
-            sincronizarShellTacticaYReplay(estado.sala);
-            if (estado.sala) intentarAnimarPuntosFormacion(estado.sala);
-        });
-    }
-    if ($('btnVerRepeticionesLobby')) {
-        $('btnVerRepeticionesLobby').addEventListener('click', () => {
+    function establecerVistaLobbyPostPartido(vista) {
+        if (vista === 'replay') {
             estado.lobbyVistaPostPartido = 'replay';
             estado.specReplay.replegado = false;
             sincronizarShellTacticaYReplay(estado.sala);
             cargarClipSpecReplay(estado.specReplay.indice);
+        } else {
+            estado.lobbyVistaPostPartido = 'formacion';
+            sincronizarShellTacticaYReplay(estado.sala);
+            if (estado.sala) intentarAnimarPuntosFormacion(estado.sala);
+        }
+    }
+
+    function alternarVistaLobbyPostPartido() {
+        const tieneReplays = !!(
+            estado.sala
+            && !estado.sala.partido
+            && estado.specReplay.abierto
+            && estado.specReplay.goles
+            && estado.specReplay.goles.length > 0
+        );
+        const siguiente = window.RepeticionOnline
+            ? window.RepeticionOnline.alternarVistaLobbyReplay(estado.lobbyVistaPostPartido, tieneReplays)
+            : (tieneReplays && estado.lobbyVistaPostPartido !== 'replay' ? 'replay' : 'formacion');
+        establecerVistaLobbyPostPartido(siguiente);
+    }
+
+    if ($('btnVolverFormaciones')) {
+        $('btnVolverFormaciones').addEventListener('click', () => {
+            establecerVistaLobbyPostPartido('formacion');
+        });
+    }
+    if ($('btnVerGolesMarcador')) {
+        $('btnVerGolesMarcador').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleMenuGolesLobby();
+        });
+    }
+    document.addEventListener('pointerdown', (e) => {
+        if (!estado.golesMenuAbierto) return;
+        const menu = $('lobbyGolesMenu');
+        const btn = $('btnVerGolesMarcador');
+        if ((menu && menu.contains(e.target)) || (btn && btn.contains(e.target))) return;
+        cerrarMenuGolesLobby();
+    });
+    const SECCIONES_SIDEBAR_LOBBY = {
+        config: {
+            slotId: 'lobbyConfigSlot',
+            btnId: 'btnAbrirConfigCompacto',
+            closeBtnId: 'btnCerrarConfigCompacto',
+            cardId: 'lobbyMatchdayCard',
+            headId: 'lobbyConfigPopoverHead',
+            popoverClass: 'lobby-matchday-card--popover',
+            ariaLabel: 'Configuraciones de la sala',
+            defaultHeight: 184
+        },
+        estadio: {
+            slotId: 'lobbyStadiumSlot',
+            btnId: 'btnAbrirEstadioCompacto',
+            closeBtnId: 'btnCerrarEstadioCompacto',
+            cardId: 'lobbyStadiumSection',
+            headId: 'lobbyStadiumPopoverHead',
+            popoverClass: 'lobby-stadium-card-wrap--popover',
+            ariaLabel: 'Estadio de la sala',
+            defaultHeight: 132
+        },
+        dorsal: {
+            slotId: 'lobbyDorsalSlot',
+            btnId: 'btnAbrirDorsalCompacto',
+            closeBtnId: 'btnCerrarDorsalCompacto',
+            cardId: 'lobbyDorsalQuick',
+            headId: 'lobbyDorsalPopoverHead',
+            popoverClass: 'lobby-dorsal-card--popover',
+            ariaLabel: 'Tu dorsal',
+            defaultHeight: 68
+        }
+    };
+    const CLAVES_SIDEBAR_LOBBY = ['config', 'estadio', 'dorsal'];
+
+    function posicionarPopoverSidebarLobby() {
+        const clave = estado.lobbyPopoverActivo;
+        const host = $('lobbyConfigPopoverHost');
+        const side = document.querySelector('.lobby-side-panel');
+        if (!clave || !host || host.hidden) return;
+        const meta = SECCIONES_SIDEBAR_LOBBY[clave];
+        const btn = meta ? $(meta.btnId) : null;
+        if (!btn) return;
+        const btnRect = btn.getBoundingClientRect();
+        const panelRect = side ? side.getBoundingClientRect() : btnRect;
+        const popW = Math.min(324, Math.max(240, window.innerWidth - 24));
+        host.style.width = `${popW}px`;
+        const popH = Math.min(host.scrollHeight || host.offsetHeight || 220, window.innerHeight - 24);
+        const pos = window.LayoutLobbyOnline
+            ? window.LayoutLobbyOnline.calcularPosicionPopoverConfig({
+                btnRect,
+                panelRect,
+                popoverWidth: popW,
+                popoverHeight: popH,
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight,
+                margen: 12
+            })
+            : {
+                left: Math.max(12, Math.round(panelRect.left - popW - 12)),
+                top: Math.max(12, Math.min(window.innerHeight - popH - 12, Math.round(btnRect.top))),
+                width: popW
+            };
+        host.style.width = `${pos.width}px`;
+        host.style.left = `${pos.left}px`;
+        host.style.top = `${pos.top}px`;
+    }
+
+    function sincronizarSeccionSidebar(clave) {
+        const meta = SECCIONES_SIDEBAR_LOBBY[clave];
+        if (!meta) return;
+        const slot = $(meta.slotId);
+        const btn = $(meta.btnId);
+        const card = $(meta.cardId);
+        const head = $(meta.headId);
+        const host = $('lobbyConfigPopoverHost');
+        if (!slot || !btn || !card || !host) return;
+
+        // Si la tarjeta está montada dentro del modal móvil de Configuración, no tocar su padre.
+        if (estado.mobileModalActivo === 'config' && (clave === 'config' || clave === 'dorsal')) {
+            return;
+        }
+
+        const esCompacta = !estado.modoMovilLobby && Boolean(estado.lobbyCompacto[clave]);
+        const estaAbierta = esCompacta && estado.lobbyPopoverActivo === clave;
+
+        btn.hidden = !esCompacta;
+        btn.setAttribute('aria-expanded', estaAbierta ? 'true' : 'false');
+        btn.classList.toggle('lobby-config-compact-btn--activo', estaAbierta);
+
+        if (estaAbierta) {
+            if (card.parentElement !== host) host.appendChild(card);
+            card.hidden = false;
+            card.classList.add(meta.popoverClass);
+            if (head) head.hidden = false;
+            host.setAttribute('aria-label', meta.ariaLabel);
+        } else {
+            card.classList.remove(meta.popoverClass);
+            if (head) head.hidden = true;
+            if (card.parentElement !== slot) slot.appendChild(card);
+            card.hidden = esCompacta;
+        }
+    }
+
+    function cerrarPopoverSidebarLobby() {
+        const previo = estado.lobbyPopoverActivo;
+        estado.lobbyPopoverActivo = null;
+        const host = $('lobbyConfigPopoverHost');
+        if (host) host.hidden = true;
+        CLAVES_SIDEBAR_LOBBY.forEach(clave => sincronizarSeccionSidebar(clave));
+        if (previo === 'config') cerrarPickerLobbyMd();
+        ocultarTooltipLobby();
+    }
+
+    function togglePopoverSidebarLobby(clave, forzar = null) {
+        if (estado.modoMovilLobby || !estado.lobbyCompacto[clave]) return;
+        const host = $('lobbyConfigPopoverHost');
+        if (!host) return;
+        const abrir = typeof forzar === 'boolean' ? forzar : (estado.lobbyPopoverActivo !== clave);
+        if (!abrir) {
+            cerrarPopoverSidebarLobby();
+            return;
+        }
+        cerrarMenuGolesLobby();
+        if (estado.lobbyPopoverActivo && estado.lobbyPopoverActivo !== clave) {
+            if (estado.lobbyPopoverActivo === 'config') cerrarPickerLobbyMd();
+        }
+        estado.lobbyPopoverActivo = clave;
+        CLAVES_SIDEBAR_LOBBY.forEach(k => sincronizarSeccionSidebar(k));
+        host.hidden = false;
+        posicionarPopoverSidebarLobby();
+        if (clave === 'dorsal') {
+            actualizarDorsalRapidoLobby();
+        }
+    }
+
+    function abrirMobileModal(tipo) {
+        if (tipo !== 'config' && tipo !== 'chat' && tipo !== 'touch') return;
+        cerrarMenuGolesLobby();
+        cerrarMenuFormacion();
+        cerrarPopoverSidebarLobby();
+        if (estado.modalEstadiosAbierto) abrirModalEstadios(false);
+
+        if (tipo === 'touch') {
+            estado.mobileModalActivo = 'touch';
+            sincronizarControlesTactiles();
+            if ($('mobileModalTouchConfig')) $('mobileModalTouchConfig').hidden = false;
+            actualizarVisibilidadControlesTactiles();
+            return;
+        }
+
+        if (estado.mobileModalActivo && estado.mobileModalActivo !== tipo) {
+            cerrarMobileModal();
+        }
+
+        estado.mobileModalActivo = tipo;
+        if (tipo === 'config') {
+            const modal = $('mobileModalConfig');
+            const cfgHost = $('mobileConfigCardHost');
+            const dorsalHost = $('mobileDorsalCardHost');
+            const cfgCard = $('lobbyMatchdayCard');
+            const dorsalCard = $('lobbyDorsalQuick');
+            const cfgHead = $('lobbyConfigPopoverHead');
+            const dorsalHead = $('lobbyDorsalPopoverHead');
+            if (cfgHead) cfgHead.hidden = true;
+            if (dorsalHead) dorsalHead.hidden = true;
+            if (cfgCard && cfgHost) {
+                cfgCard.classList.remove('lobby-matchday-card--popover');
+                cfgCard.hidden = false;
+                if (cfgCard.parentElement !== cfgHost) cfgHost.appendChild(cfgCard);
+            }
+            if (dorsalCard && dorsalHost) {
+                dorsalCard.classList.remove('lobby-dorsal-card--popover');
+                dorsalCard.hidden = false;
+                if (dorsalCard.parentElement !== dorsalHost) dorsalHost.appendChild(dorsalCard);
+            }
+            if (estado.sala) dibujarPreviaLobby(estado.sala);
+            actualizarDorsalRapidoLobby();
+            sincronizarControlesTactiles();
+            if (modal) modal.hidden = false;
+        } else if (tipo === 'chat') {
+            soltarTeclas();
+            const modal = $('mobileModalChat');
+            if (estado.chat) estado.chat.sinLeer = 0;
+            sincronizarUiChat();
+            if (modal) modal.hidden = false;
+            const lista = $('mobileChatLista');
+            if (lista) {
+                requestAnimationFrame(() => {
+                    lista.scrollTop = lista.scrollHeight;
+                });
+            }
+        }
+        actualizarVisibilidadControlesTactiles();
+    }
+
+    function cerrarMobileModal(soloTop = false) {
+        const previo = estado.mobileModalActivo;
+        if (!previo) return;
+        if (previo === 'touch' && soloTop) {
+            if ($('mobileModalTouchConfig')) $('mobileModalTouchConfig').hidden = true;
+            const cfgAbierto = $('mobileModalConfig') && !$('mobileModalConfig').hidden;
+            estado.mobileModalActivo = cfgAbierto ? 'config' : null;
+            actualizarVisibilidadControlesTactiles();
+            return;
+        }
+        estado.mobileModalActivo = null;
+        if ($('mobileModalTouchConfig')) $('mobileModalTouchConfig').hidden = true;
+        if ($('mobileModalConfig')) $('mobileModalConfig').hidden = true;
+        if ($('mobileModalChat')) $('mobileModalChat').hidden = true;
+        if (previo === 'config' || previo === 'touch') {
+            cerrarPickerLobbyMd();
+            CLAVES_SIDEBAR_LOBBY.forEach(clave => sincronizarSeccionSidebar(clave));
+        }
+        if (previo === 'chat') {
+            const inp = $('mobileChatTexto');
+            if (inp && document.activeElement === inp) inp.blur();
+            sincronizarUiChat();
+        }
+        actualizarVisibilidadControlesTactiles();
+    }
+
+    function evaluarLayoutLobby() {
+        const esMovil = window.LayoutLobbyOnline
+            ? window.LayoutLobbyOnline.esModoMovilLobby({
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight
+            })
+            : (window.innerWidth <= 640 || (window.innerWidth <= 940 && window.innerHeight <= 540));
+
+        const enSala = Boolean(estado.salaId);
+        const activarMovil = enSala && esMovil;
+        const cambioModo = activarMovil !== estado.modoMovilLobby;
+        estado.modoMovilLobby = activarMovil;
+        document.body.classList.toggle('online--movil-lobby', activarMovil);
+
+        if (cambioModo) {
+            if (activarMovil) {
+                cerrarPopoverSidebarLobby();
+                estado.lobbyCompacto = { config: false, estadio: false, dorsal: false };
+                CLAVES_SIDEBAR_LOBBY.forEach(k => sincronizarSeccionSidebar(k));
+            } else {
+                cerrarMobileModal();
+            }
+            if (estado.sala) {
+                sincronizarBotonesPlayLobby(estado.sala);
+                dibujarTactica(estado.sala);
+            }
+            actualizarVisibilidadControlesTactiles();
+        }
+
+        if (activarMovil || !estado.salaId || !estado.panelVisible || estado.tabActiva !== 'sala') {
+            return;
+        }
+
+        const side = document.querySelector('.lobby-side-panel');
+        if (!side) return;
+        const sideRect = side.getBoundingClientRect();
+        if (sideRect.height <= 0 || sideRect.width <= 0) return;
+
+        const slotIds = new Set(CLAVES_SIDEBAR_LOBBY.map(k => SECCIONES_SIDEBAR_LOBBY[k].slotId));
+        const margenChat = 54;
+        const alturaViewportDisp = Math.max(0, window.innerHeight - sideRect.top - margenChat);
+        const alturaDisponible = Math.min(Math.max(0, side.clientHeight - margenChat), alturaViewportDisp);
+
+        const gap = 7;
+        const hijosFijos = Array.from(side.children).filter(el => !slotIds.has(el.id) && !el.hidden && el.offsetHeight > 0);
+        const alturaFijos = hijosFijos.reduce((acc, el) => acc + el.offsetHeight, 0) + ((hijosFijos.length + 2) * gap);
+
+        const recortado = { config: false, estadio: false, dorsal: false };
+        let alturaBtnCompacto = 42;
+        CLAVES_SIDEBAR_LOBBY.forEach(clave => {
+            const meta = SECCIONES_SIDEBAR_LOBBY[clave];
+            const slot = $(meta.slotId);
+            const card = $(meta.cardId);
+            const btn = $(meta.btnId);
+            if (btn && !btn.hidden && btn.offsetHeight > 24) {
+                alturaBtnCompacto = btn.offsetHeight;
+            }
+            if (!estado.lobbyCompacto[clave] && slot && card && card.parentElement === slot && !card.hidden) {
+                const nat = Math.max(card.scrollHeight, card.offsetHeight);
+                if (nat > 40) estado.lobbyAlturasInline[clave] = nat;
+                const cardRect = card.getBoundingClientRect();
+                recortado[clave] = (card.scrollHeight > card.clientHeight + 2)
+                    || (cardRect.bottom > window.innerHeight - margenChat + 4);
+            }
+        });
+
+        const siguiente = window.LayoutLobbyOnline
+            ? window.LayoutLobbyOnline.calcularCompactacionSidebarLobby({
+                alturaDisponible,
+                alturaFijos,
+                alturaConfig: estado.lobbyAlturasInline.config || 184,
+                alturaEstadio: estado.lobbyAlturasInline.estadio || 132,
+                alturaDorsal: estado.lobbyAlturasInline.dorsal || 68,
+                alturaBtnCompacto,
+                recortado,
+                estadoActual: estado.lobbyCompacto
+            })
+            : { config: false, estadio: false, dorsal: false };
+
+        const cambio = CLAVES_SIDEBAR_LOBBY.some(k => Boolean(siguiente[k]) !== Boolean(estado.lobbyCompacto[k]));
+        if (cambio) {
+            estado.lobbyCompacto = {
+                config: Boolean(siguiente.config),
+                estadio: Boolean(siguiente.estadio),
+                dorsal: Boolean(siguiente.dorsal)
+            };
+            if (estado.lobbyPopoverActivo && !estado.lobbyCompacto[estado.lobbyPopoverActivo]) {
+                estado.lobbyPopoverActivo = null;
+                if ($('lobbyConfigPopoverHost')) $('lobbyConfigPopoverHost').hidden = true;
+            }
+            CLAVES_SIDEBAR_LOBBY.forEach(k => sincronizarSeccionSidebar(k));
+            if (estado.lobbyPopoverActivo) posicionarPopoverSidebarLobby();
+        } else if (estado.lobbyPopoverActivo) {
+            posicionarPopoverSidebarLobby();
+        }
+    }
+
+    CLAVES_SIDEBAR_LOBBY.forEach(clave => {
+        const meta = SECCIONES_SIDEBAR_LOBBY[clave];
+        const btnAbrir = $(meta.btnId);
+        const btnCerrar = $(meta.closeBtnId);
+        if (btnAbrir) {
+            btnAbrir.addEventListener('click', (e) => {
+                e.stopPropagation();
+                togglePopoverSidebarLobby(clave);
+            });
+        }
+        if (btnCerrar) {
+            btnCerrar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                cerrarPopoverSidebarLobby();
+            });
+        }
+    });
+
+    if ($('btnMovilConfig')) {
+        $('btnMovilConfig').addEventListener('click', () => abrirMobileModal('config'));
+    }
+    if ($('btnMovilCancha')) {
+        $('btnMovilCancha').addEventListener('click', () => abrirModalEstadios(true));
+    }
+    if ($('btnMovilChat')) {
+        $('btnMovilChat').addEventListener('click', () => abrirMobileModal('chat'));
+    }
+    if ($('btnMovilHudMenu')) {
+        $('btnMovilHudMenu').addEventListener('click', () => {
+            if (estado.replay && estado.replay.esHighlightPostPartido) {
+                cerrarHighlightPostPartido();
+                return;
+            }
+            mostrarPanel(true);
+        });
+    }
+    if ($('btnMovilHudChat')) {
+        $('btnMovilHudChat').addEventListener('click', () => abrirMobileModal('chat'));
+    }
+    if ($('btnCerrarMobileConfig')) {
+        $('btnCerrarMobileConfig').addEventListener('click', () => cerrarMobileModal());
+    }
+    if ($('btnCerrarMobileChat')) {
+        $('btnCerrarMobileChat').addEventListener('click', () => cerrarMobileModal());
+    }
+    if ($('btnMobileControlesTactiles')) {
+        $('btnMobileControlesTactiles').addEventListener('click', () => abrirMobileModal('touch'));
+    }
+    if ($('btnCerrarMobileTouchConfig')) {
+        $('btnCerrarMobileTouchConfig').addEventListener('click', () => {
+            if (window.ControlesTactilesOnline) {
+                estado.touchConfig = window.ControlesTactilesOnline.guardarConfigTactil(estado.touchConfig);
+            }
+            sincronizarControlesTactiles();
+            cerrarMobileModal(true);
+        });
+    }
+    if ($('btnMobileCopiarLink')) {
+        $('btnMobileCopiarLink').addEventListener('click', async () => {
+            if (!estado.salaId) return;
+            const link = `${window.location.origin}${window.location.pathname}?sala=${estado.salaId}`;
+            try {
+                await navigator.clipboard.writeText(link);
+                mostrarAviso($('avisoSala'), '¡Link copiado! Pasáselo a tus amigos.');
+            } catch {
+                mostrarAviso($('avisoSala'), `Link de la sala: ${link}`, 10000);
+            }
+        });
+    }
+    if ($('btnMobileSalirSala')) {
+        $('btnMobileSalirSala').addEventListener('click', () => {
+            cerrarMobileModal();
+            confirmarSalirDeSala();
+        });
+    }
+
+    /* ========================= */
+    /* CONTROLES TÁCTILES MÓVIL  */
+    /* ========================= */
+
+    function actualizarResumenControlesTactiles() {
+        const sub = $('mobileTouchResumen');
+        if (!sub) return;
+        const cfg = estado.touchConfig;
+        if (!cfg.activo) {
+            sub.textContent = 'Desactivados';
+            return;
+        }
+        const modoTxt = cfg.modo === 'dpad' ? 'Cruceta' : 'Joystick';
+        sub.textContent = `${modoTxt} · ${Math.round(cfg.escala * 100)}%`;
+    }
+
+    function actualizarVisibilidadControlesTactiles() {
+        const root = $('mobileTouchControls');
+        if (!root) return;
+        const enHighlight = !!(estado.replay && estado.replay.esHighlightPostPartido);
+        const mostrar = Boolean(
+            estado.modoMovilLobby
+            && estado.salaId
+            && !estado.panelVisible
+            && !estado.mobileModalActivo
+            && !estado.modalEstadiosAbierto
+            && estado.touchConfig
+            && estado.touchConfig.activo
+            && estado.sala
+            && estado.sala.partido
+            && !enHighlight
+        );
+        root.hidden = !mostrar;
+        if (!mostrar && estado.touchBits) {
+            estado.touchMoveBits = 0;
+            estado.touchKickBit = 0;
+            estado.touchBits = 0;
+            resetVisualControlesTactiles();
+            enviarTeclas();
+        }
+    }
+
+    function resetVisualControlesTactiles() {
+        const knob = $('touchJoystickKnob');
+        if (knob) knob.style.transform = 'translate3d(0, 0, 0)';
+        if ($('touchJoystickBase')) $('touchJoystickBase').classList.remove('is-active');
+        if ($('touchKickBtn')) $('touchKickBtn').classList.remove('is-active');
+        document.querySelectorAll('#touchDpad [data-dpad-bit]').forEach(b => b.classList.remove('is-active'));
+    }
+
+    function sincronizarControlesTactiles() {
+        const cfg = estado.touchConfig;
+        const moveZone = $('touchMoveZone');
+        const joyBase = $('touchJoystickBase');
+        const dpad = $('touchDpad');
+        const kickBtn = $('touchKickBtn');
+
+        if (moveZone) {
+            moveZone.style.left = `${cfg.posMov.x}%`;
+            moveZone.style.top = `${cfg.posMov.y}%`;
+            moveZone.style.setProperty('--touch-scale', String(cfg.escala));
+            moveZone.style.setProperty('--touch-opacity', String(cfg.opacidad));
+            moveZone.dataset.modo = cfg.modo;
+        }
+        if (joyBase) joyBase.hidden = cfg.modo !== 'joystick';
+        if (dpad) dpad.hidden = cfg.modo !== 'dpad';
+        if (kickBtn) {
+            kickBtn.style.left = `${cfg.posKick.x}%`;
+            kickBtn.style.top = `${cfg.posKick.y}%`;
+            kickBtn.style.setProperty('--touch-scale', String(cfg.escala));
+            kickBtn.style.setProperty('--touch-opacity', String(cfg.opacidad));
+        }
+
+        // Sincronizar editor visual de controles táctiles
+        const edMov = $('touchEditorMov');
+        const edKick = $('touchEditorKick');
+        const edPreview = $('touchEditorMovPreview');
+        if (edMov) {
+            edMov.style.left = `${cfg.posMov.x}%`;
+            edMov.style.top = `${cfg.posMov.y}%`;
+            edMov.style.setProperty('--touch-scale', String(cfg.escala));
+            edMov.style.setProperty('--touch-opacity', String(cfg.activo ? cfg.opacidad : 0.25));
+        }
+        if (edKick) {
+            edKick.style.left = `${cfg.posKick.x}%`;
+            edKick.style.top = `${cfg.posKick.y}%`;
+            edKick.style.setProperty('--touch-scale', String(cfg.escala));
+            edKick.style.setProperty('--touch-opacity', String(cfg.activo ? cfg.opacidad : 0.25));
+        }
+        if (edPreview) {
+            if (cfg.modo === 'dpad') {
+                edPreview.className = 'touch-dpad-preview';
+                edPreview.innerHTML = '<span class="touch-dpad-preview__cell" style="grid-column:2;grid-row:1">▲</span>'
+                    + '<span class="touch-dpad-preview__cell" style="grid-column:1;grid-row:2">◀</span>'
+                    + '<span class="touch-dpad-preview__cell" style="grid-column:3;grid-row:2">▶</span>'
+                    + '<span class="touch-dpad-preview__cell" style="grid-column:2;grid-row:3">▼</span>';
+            } else {
+                edPreview.className = 'touch-joystick touch-joystick--preview';
+                edPreview.innerHTML = '<div class="touch-joystick__ring"></div><div class="touch-joystick__knob"></div>';
+            }
+        }
+
+        if ($('btnTouchModoJoystick')) $('btnTouchModoJoystick').classList.toggle('is-active', cfg.modo === 'joystick');
+        if ($('btnTouchModoDpad')) $('btnTouchModoDpad').classList.toggle('is-active', cfg.modo === 'dpad');
+        if ($('touchRangeEscala')) $('touchRangeEscala').value = String(Math.round(cfg.escala * 100));
+        if ($('touchValEscala')) $('touchValEscala').textContent = `${Math.round(cfg.escala * 100)}%`;
+        if ($('touchRangeOpacidad')) $('touchRangeOpacidad').value = String(Math.round(cfg.opacidad * 100));
+        if ($('touchValOpacidad')) $('touchValOpacidad').textContent = `${Math.round(cfg.opacidad * 100)}%`;
+        if ($('btnTouchZurdo')) {
+            $('btnTouchZurdo').setAttribute('aria-pressed', cfg.zurdo ? 'true' : 'false');
+            $('btnTouchZurdo').classList.toggle('touch-editor-toggle--active', !!cfg.zurdo);
+        }
+        if ($('btnTouchActivo')) {
+            $('btnTouchActivo').setAttribute('aria-pressed', cfg.activo ? 'true' : 'false');
+            $('btnTouchActivo').classList.toggle('touch-editor-toggle--on', !!cfg.activo);
+            $('btnTouchActivo').textContent = cfg.activo ? 'Activos' : 'Ocultos';
+        }
+
+        actualizarResumenControlesTactiles();
+        actualizarVisibilidadControlesTactiles();
+    }
+
+    function actualizarConfigTactil(parcial) {
+        const next = { ...estado.touchConfig, ...parcial };
+        estado.touchConfig = window.ControlesTactilesOnline
+            ? window.ControlesTactilesOnline.guardarConfigTactil(next)
+            : next;
+        sincronizarControlesTactiles();
+    }
+
+    if ($('btnTouchModoJoystick')) {
+        $('btnTouchModoJoystick').addEventListener('click', () => actualizarConfigTactil({ modo: 'joystick' }));
+    }
+    if ($('btnTouchModoDpad')) {
+        $('btnTouchModoDpad').addEventListener('click', () => actualizarConfigTactil({ modo: 'dpad' }));
+    }
+    if ($('touchRangeEscala')) {
+        $('touchRangeEscala').addEventListener('input', e => {
+            actualizarConfigTactil({ escala: Number(e.target.value) / 100 });
+        });
+    }
+    if ($('touchRangeOpacidad')) {
+        $('touchRangeOpacidad').addEventListener('input', e => {
+            actualizarConfigTactil({ opacidad: Number(e.target.value) / 100 });
+        });
+    }
+    if ($('btnTouchZurdo')) {
+        $('btnTouchZurdo').addEventListener('click', () => {
+            if (window.ControlesTactilesOnline) {
+                estado.touchConfig = window.ControlesTactilesOnline.guardarConfigTactil(
+                    window.ControlesTactilesOnline.invertirLadosConfig(estado.touchConfig)
+                );
+                sincronizarControlesTactiles();
+            }
+        });
+    }
+    if ($('btnTouchActivo')) {
+        $('btnTouchActivo').addEventListener('click', () => {
+            actualizarConfigTactil({ activo: !estado.touchConfig.activo });
+        });
+    }
+    if ($('btnTouchReset')) {
+        $('btnTouchReset').addEventListener('click', () => {
+            if (window.ControlesTactilesOnline) {
+                estado.touchConfig = window.ControlesTactilesOnline.guardarConfigTactil(
+                    window.ControlesTactilesOnline.DEFAULT_CONFIG
+                );
+                sincronizarControlesTactiles();
+            }
+        });
+    }
+
+    // Arrastre en el editor de controles táctiles
+    (() => {
+        const stage = $('touchEditorStage');
+        if (!stage) return;
+        let dragTarget = null;
+        let dragKey = null;
+        let dragPointerId = null;
+
+        const actualizarPosDesdeEvento = (e) => {
+            if (!dragKey) return;
+            const rect = stage.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+            const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+            actualizarConfigTactil({ [dragKey]: { x: xPct, y: yPct } });
+        };
+
+        stage.querySelectorAll('[data-editor-control]').forEach(handle => {
+            handle.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                dragTarget = handle;
+                dragKey = handle.dataset.editorControl;
+                dragPointerId = e.pointerId;
+                handle.classList.add('is-dragging');
+                try { handle.setPointerCapture(e.pointerId); } catch {}
+                actualizarPosDesdeEvento(e);
+            });
+            handle.addEventListener('pointermove', e => {
+                if (dragPointerId !== e.pointerId || dragTarget !== handle) return;
+                e.preventDefault();
+                actualizarPosDesdeEvento(e);
+            });
+            const finDrag = e => {
+                if (dragPointerId !== e.pointerId || dragTarget !== handle) return;
+                handle.classList.remove('is-dragging');
+                dragTarget = null;
+                dragKey = null;
+                dragPointerId = null;
+            };
+            handle.addEventListener('pointerup', finDrag);
+            handle.addEventListener('pointercancel', finDrag);
+        });
+    })();
+
+    // Entrada jugable multi-touch en partido (Joystick / Cruceta + Botón Patear)
+    (() => {
+        const joyBase = $('touchJoystickBase');
+        const joyKnob = $('touchJoystickKnob');
+        const dpad = $('touchDpad');
+        const kickBtn = $('touchKickBtn');
+
+        const aplicarTouchBits = () => {
+            estado.touchBits = (estado.touchMoveBits || 0) | (estado.touchKickBit || 0);
+            enviarTeclas();
+        };
+
+        if (joyBase && joyKnob) {
+            let joyPointerId = null;
+            const procesarJoystick = (e) => {
+                const rect = joyBase.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const radio = Math.max(24, rect.width * 0.42);
+                const dx = e.clientX - cx;
+                const dy = e.clientY - cy;
+                const res = window.ControlesTactilesOnline
+                    ? window.ControlesTactilesOnline.vectorJoystickABits(dx, dy, radio)
+                    : { bits: 0, stickX: 0, stickY: 0 };
+                const escala = Math.max(0.5, Number(estado.touchConfig.escala) || 1);
+                joyKnob.style.transform = `translate3d(${(res.stickX / escala).toFixed(1)}px, ${(res.stickY / escala).toFixed(1)}px, 0)`;
+                estado.touchMoveBits = res.bits;
+                aplicarTouchBits();
+            };
+            const soltarJoystick = (e) => {
+                if (joyPointerId !== e.pointerId) return;
+                joyPointerId = null;
+                joyBase.classList.remove('is-active');
+                joyKnob.style.transform = 'translate3d(0, 0, 0)';
+                estado.touchMoveBits = 0;
+                aplicarTouchBits();
+            };
+            joyBase.addEventListener('pointerdown', e => {
+                if (joyPointerId !== null) return;
+                e.preventDefault();
+                joyPointerId = e.pointerId;
+                joyBase.classList.add('is-active');
+                try { joyBase.setPointerCapture(e.pointerId); } catch {}
+                procesarJoystick(e);
+            });
+            joyBase.addEventListener('pointermove', e => {
+                if (joyPointerId !== e.pointerId) return;
+                e.preventDefault();
+                procesarJoystick(e);
+            });
+            joyBase.addEventListener('pointerup', soltarJoystick);
+            joyBase.addEventListener('pointercancel', soltarJoystick);
+        }
+
+        if (dpad) {
+            const dpadPointers = new Map();
+            const recalcularDpad = () => {
+                let bits = 0;
+                dpadPointers.forEach(b => { bits |= b; });
+                estado.touchMoveBits = bits;
+                dpad.querySelectorAll('[data-dpad-bit]').forEach(btn => {
+                    const b = Number(btn.dataset.dpadBit) || 0;
+                    btn.classList.toggle('is-active', Boolean(bits & b));
+                });
+                aplicarTouchBits();
+            };
+            dpad.querySelectorAll('[data-dpad-bit]').forEach(btn => {
+                const bit = Number(btn.dataset.dpadBit) || 0;
+                btn.addEventListener('pointerdown', e => {
+                    e.preventDefault();
+                    dpadPointers.set(e.pointerId, bit);
+                    try { btn.setPointerCapture(e.pointerId); } catch {}
+                    recalcularDpad();
+                });
+                const soltarBtn = e => {
+                    if (!dpadPointers.has(e.pointerId)) return;
+                    dpadPointers.delete(e.pointerId);
+                    recalcularDpad();
+                };
+                btn.addEventListener('pointerup', soltarBtn);
+                btn.addEventListener('pointercancel', soltarBtn);
+            });
+        }
+
+        if (kickBtn) {
+            let kickPointerId = null;
+            kickBtn.addEventListener('pointerdown', e => {
+                if (kickPointerId !== null) return;
+                e.preventDefault();
+                kickPointerId = e.pointerId;
+                kickBtn.classList.add('is-active');
+                try { kickBtn.setPointerCapture(e.pointerId); } catch {}
+                estado.touchKickBit = 16;
+                aplicarTouchBits();
+            });
+            const soltarKick = e => {
+                if (kickPointerId !== e.pointerId) return;
+                kickPointerId = null;
+                kickBtn.classList.remove('is-active');
+                estado.touchKickBit = 0;
+                aplicarTouchBits();
+            };
+            kickBtn.addEventListener('pointerup', soltarKick);
+            kickBtn.addEventListener('pointercancel', soltarKick);
+        }
+
+        sincronizarControlesTactiles();
+    })();
+
+    document.addEventListener('pointerdown', (e) => {
+        if (!estado.lobbyPopoverActivo) return;
+        const host = $('lobbyConfigPopoverHost');
+        const clicEnBtn = CLAVES_SIDEBAR_LOBBY.some(k => {
+            const btn = $(SECCIONES_SIDEBAR_LOBBY[k].btnId);
+            return btn && btn.contains(e.target);
+        });
+        if ((host && host.contains(e.target)) || clicEnBtn) return;
+        cerrarPopoverSidebarLobby();
+    });
+    window.addEventListener('resize', () => {
+        if (estado.golesMenuAbierto) posicionarMenuGolesLobby();
+        evaluarLayoutLobby();
+    });
+    if (typeof ResizeObserver === 'function' && document.querySelector('.lobby-side-panel')) {
+        const roSide = new ResizeObserver(() => evaluarLayoutLobby());
+        roSide.observe(document.querySelector('.lobby-side-panel'));
+    }
+    if ($('btnVerRepeticionesLobby')) {
+        $('btnVerRepeticionesLobby').addEventListener('click', () => {
+            establecerVistaLobbyPostPartido('replay');
+        });
+    }
+    if ($('btnJugarVolver')) {
+        $('btnJugarVolver').addEventListener('click', () => {
+            if (!estado.sala || !estado.sala.partido) return;
+            mostrarPanel(false);
         });
     }
     $('iniciarDetener').addEventListener('click', async () => {
         if (!estado.sala) return;
         const partido = estado.sala.partido;
         if (partido && !partido.practica) {
-            const estabaPausado = !!partido.pausado;
             await accion('partido:pausa');
-            if (estabaPausado) mostrarPanel(false);
         } else {
             await accion('partido:iniciar');
         }
@@ -6376,6 +7635,9 @@
         } else {
             limpiarDragTactica();
             cerrarMenuFormacion();
+            cerrarMenuGolesLobby();
+            cerrarPopoverSidebarLobby();
+            cerrarMobileModal();
             abrirModalEstadios(false);
             ocultarTooltipLobby();
             ocultarStatsJugador();
@@ -6384,16 +7646,24 @@
             }
         }
         sincronizarUiChat();
+        actualizarIndicadorPausa();
         actualizarEstadoBody();
+        actualizarVisibilidadControlesTactiles();
+        requestAnimationFrame(() => {
+            if (estado.sala && estado.sala.mapa) ajustarCanvas(estado.sala.mapa);
+            if (visible) evaluarLayoutLobby();
+        });
     }
 
-    $('botonPanel').addEventListener('click', () => {
-        if (estado.replay && estado.replay.esHighlightPostPartido) {
-            cerrarHighlightPostPartido();
-            return;
-        }
-        mostrarPanel(!estado.panelVisible);
-    });
+    if ($('botonPanel')) {
+        $('botonPanel').addEventListener('click', () => {
+            if (estado.replay && estado.replay.esHighlightPostPartido) {
+                cerrarHighlightPostPartido();
+                return;
+            }
+            mostrarPanel(!estado.panelVisible);
+        });
+    }
 
     /* ========================= */
     /* CHAT PLEGABLE             */
@@ -6401,30 +7671,38 @@
 
     function sincronizarUiChat() {
         const panel = $('chatPanel');
-        const botones = [$('hudBtnChat'), $('panelBtnChat')].filter(Boolean);
-        const badges = [$('chatUnreadBadge'), $('panelChatUnreadBadge')].filter(Boolean);
+        const mensajes = $('chatMensajes');
+        const btnPlegar = $('btnPlegarChat');
+        const badges = [$('chatUnreadBadge'), $('panelChatUnreadBadge'), $('movilChatBadge'), $('movilHudChatBadge')].filter(Boolean);
         const previewFeed = $('chatPreviewFeed');
         const abierto = !!(estado.chat && estado.chat.abierto);
+        const chatMovilAbierto = estado.mobileModalActivo === 'chat';
 
-        if (panel) panel.hidden = !abierto;
-        botones.forEach(btn => {
-            btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
-            btn.classList.toggle('hud-action-btn--activo', abierto);
-            delete btn.dataset.hasRec;
-        });
+        if (panel) {
+            panel.hidden = false;
+            panel.classList.toggle('online-chat--abierto', abierto);
+        }
+        if (mensajes) {
+            mensajes.hidden = !abierto;
+        }
+        if (btnPlegar) {
+            btnPlegar.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+            const label = abierto ? 'Ocultar historial del chat' : 'Mostrar historial del chat';
+            btnPlegar.setAttribute('aria-label', label);
+            btnPlegar.title = label;
+        }
         const textoBadge = window.ChatEstadoOnline
             ? window.ChatEstadoOnline.formatearSinLeer(estado.chat.sinLeer)
             : (estado.chat.sinLeer > 0 ? String(estado.chat.sinLeer) : '');
         badges.forEach(badge => {
             badge.textContent = textoBadge;
-            badge.hidden = !textoBadge;
+            badge.hidden = !textoBadge || abierto || chatMovilAbierto;
         });
         if (previewFeed) {
             previewFeed.hidden = abierto || !previewFeed.children.length;
         }
-        if (abierto) {
-            const mensajes = $('chatMensajes');
-            if (mensajes) mensajes.scrollTop = mensajes.scrollHeight;
+        if (abierto && mensajes) {
+            mensajes.scrollTop = mensajes.scrollHeight;
         }
     }
 
@@ -6456,7 +7734,7 @@
 
     function agregarPreviewChat(mensaje) {
         const feed = $('chatPreviewFeed');
-        if (!feed || !mensaje || (estado.chat && estado.chat.abierto)) return;
+        if (!feed || !mensaje) return;
         const item = crearElemento('p', 'chat-preview-item');
         if (mensaje.sistema) {
             item.classList.add('online-chat__sistema');
@@ -6474,13 +7752,45 @@
         item.appendChild(document.createTextNode(mensaje.texto));
         feed.appendChild(item);
         while (feed.children.length > 3) feed.removeChild(feed.firstChild);
-        feed.hidden = false;
+        feed.hidden = !!(estado.chat && estado.chat.abierto);
         setTimeout(() => {
             if (item.parentNode === feed) {
                 feed.removeChild(item);
                 if (!feed.children.length) feed.hidden = true;
             }
         }, 4500);
+    }
+
+    function agregarMensajeChatMovil(mensaje, propio) {
+        const lista = $('mobileChatLista');
+        if (!lista || !mensaje) return;
+        if ($('mobileChatVacio')) $('mobileChatVacio').hidden = true;
+        let clase = 'mobile-chat-msg';
+        if (mensaje.sistema) {
+            clase += ' mobile-chat-msg--sistema';
+        } else {
+            clase += ` mobile-chat-msg--${mensaje.equipo || 'spec'}`;
+            if (propio) clase += ' mobile-chat-msg--propio';
+        }
+        const burbuja = crearElemento('div', clase);
+        if (!mensaje.sistema) {
+            const head = crearElemento('div', 'mobile-chat-msg__head');
+            const autor = crearElemento('span', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
+            if (mensaje.admin) {
+                const admIco = crearSvgIcono('admin', { className: 'ui-svg online-chat__admin-ico', size: 12 });
+                admIco.style.verticalAlign = '-1px';
+                admIco.style.marginRight = '4px';
+                autor.appendChild(admIco);
+            }
+            autor.appendChild(document.createTextNode(mensaje.de || 'Jugador'));
+            head.appendChild(autor);
+            burbuja.appendChild(head);
+        }
+        const cuerpo = crearElemento('p', 'mobile-chat-msg__text', mensaje.texto || '');
+        burbuja.appendChild(cuerpo);
+        lista.appendChild(burbuja);
+        while (lista.children.length > 150) lista.removeChild(lista.firstChild);
+        lista.scrollTop = lista.scrollHeight;
     }
 
     function toggleChatDesdeBoton(btnOrigen) {
@@ -6492,24 +7802,16 @@
             if (estado.chat.abierto) estado.chat.sinLeer = 0;
         }
         sincronizarUiChat();
-        if (estado.chat.abierto && $('chatTexto')) $('chatTexto').focus();
-        else if (btnOrigen) btnOrigen.blur();
-    }
-
-    if ($('hudBtnChat')) {
-        $('hudBtnChat').addEventListener('click', () => toggleChatDesdeBoton($('hudBtnChat')));
-    }
-    if ($('panelBtnChat')) {
-        $('panelBtnChat').addEventListener('click', () => toggleChatDesdeBoton($('panelBtnChat')));
+        if (btnOrigen) btnOrigen.blur();
     }
 
     if ($('btnPlegarChat')) {
-        $('btnPlegarChat').addEventListener('click', () => plegarChatPanel());
+        $('btnPlegarChat').addEventListener('click', () => toggleChatDesdeBoton($('btnPlegarChat')));
     }
 
     socket.on('sala:chat', mensaje => {
         const contenedor = $('chatMensajes');
-        const linea = crearElemento('p', mensaje.sistema ? 'online-chat__sistema' : 'online-chat__mensaje');
+        const linea = crearElemento('p', mensaje.sistema ? 'chat-preview-item online-chat__sistema' : 'chat-preview-item online-chat__mensaje');
         if (!mensaje.sistema) {
             const autor = crearElemento('strong', `online-chat__autor online-chat__autor--${mensaje.equipo || 'spec'}`);
             if (mensaje.admin) {
@@ -6527,7 +7829,11 @@
         contenedor.scrollTop = contenedor.scrollHeight;
 
         const propio = !!(mensaje.deId && mensaje.deId === estado.tuId);
-        if (window.ChatEstadoOnline) {
+        agregarMensajeChatMovil(mensaje, propio);
+
+        if (estado.mobileModalActivo === 'chat') {
+            estado.chat.sinLeer = 0;
+        } else if (window.ChatEstadoOnline) {
             window.ChatEstadoOnline.registrarMensajeChat(estado.chat, {
                 sistema: !!mensaje.sistema,
                 propio
@@ -6539,12 +7845,10 @@
         sincronizarUiChat();
     });
 
-    $('formChat').addEventListener('submit', evento => {
-        evento.preventDefault();
-        const texto = $('chatTexto').value.trim();
-        $('chatTexto').value = '';
-        $('chatTexto').blur();
+    function enviarMensajeChatTexto(textoBruto, { desdeMovil = false } = {}) {
+        const texto = String(textoBruto || '').trim();
         const cerrarDespues = () => {
+            if (desdeMovil) return;
             if (window.ChatEstadoOnline) {
                 window.ChatEstadoOnline.alEnviarMensajeChat(estado.chat);
             } else if (estado.chat.porAtajo) {
@@ -6553,14 +7857,12 @@
             }
             sincronizarUiChat();
         };
-        // Como en HaxBall: "/avatar XX" cambia lo que se ve en tu círculo ("/avatar" solo lo saca).
         const comando = texto.match(/^\/avatar(?:\s+(.*))?$/i);
         if (comando) {
             cambiarAvatar(comando[1] || '');
             cerrarDespues();
             return;
         }
-        // "/extrapolation 50" (como HaxBall) o "/extrapolacion 50"; "/zoom 3".
         const extrapolacion = texto.match(/^\/extrapola(?:tion|cion|ción)(?:\s+(-?\d+))?$/i);
         if (extrapolacion) {
             if (extrapolacion[1] === undefined) avisarAjuste(`Extrapolación: ${estado.extrapolacion} ms (de 0 a ${MAX_EXTRAPOLACION})`);
@@ -6577,13 +7879,49 @@
         }
         if (texto) accion('sala:chat', { texto });
         cerrarDespues();
+    }
+
+    $('formChat').addEventListener('submit', evento => {
+        evento.preventDefault();
+        const texto = $('chatTexto').value;
+        $('chatTexto').value = '';
+        $('chatTexto').blur();
+        enviarMensajeChatTexto(texto, { desdeMovil: false });
     });
+
+    if ($('formMobileChat')) {
+        $('formMobileChat').addEventListener('submit', evento => {
+            evento.preventDefault();
+            const inp = $('mobileChatTexto');
+            const texto = inp ? inp.value : '';
+            if (inp) inp.value = '';
+            enviarMensajeChatTexto(texto, { desdeMovil: true });
+        });
+    }
+    if ($('mobileChatQuickReplies')) {
+        $('mobileChatQuickReplies').addEventListener('click', evento => {
+            const btn = evento.target.closest('[data-quick-msg]');
+            if (!btn) return;
+            enviarMensajeChatTexto(btn.dataset.quickMsg || '', { desdeMovil: true });
+        });
+    }
 
     $('chatTexto').addEventListener('focus', () => {
         soltarTeclas();
         avisarEscribiendo(true);
+        if (!estado.chat.abierto) {
+            abrirChatPanel({ enfocar: false, porAtajo: true });
+        }
     });
-    $('chatTexto').addEventListener('blur', () => avisarEscribiendo(false));
+    $('chatTexto').addEventListener('blur', () => {
+        avisarEscribiendo(false);
+        setTimeout(() => {
+            const panel = $('chatPanel');
+            if (estado.chat.abierto && estado.chat.porAtajo && (!panel || !panel.contains(document.activeElement))) {
+                plegarChatPanel();
+            }
+        }, 120);
+    });
 
     // Globito de "escribiendo" arriba de tu jugador (solo se manda cuando cambia).
     let escribiendoAvisado = false;
@@ -7832,7 +9170,7 @@
     /* ========================= */
 
     function enviarTeclas() {
-        let bits = 0;
+        let bits = estado.touchBits || 0;
         estado.teclas.forEach(codigo => { bits |= BITS_TECLA[codigo] || 0; });
         if (bits !== estado.bits) {
             estado.bits = bits;
@@ -7859,6 +9197,10 @@
 
     function soltarTeclas() {
         estado.teclas.clear();
+        estado.touchMoveBits = 0;
+        estado.touchKickBit = 0;
+        estado.touchBits = 0;
+        resetVisualControlesTactiles();
         enviarTeclas();
     }
 
@@ -7877,22 +9219,24 @@
                 if (window.ChatEstadoOnline && window.ChatEstadoOnline.alPresionarEscapeEnChat(estado.chat)) {
                     sincronizarUiChat();
                 }
+            } else if (estado.mobileModalActivo === 'touch') {
+                cerrarMobileModal(true);
             } else if (estado.modalEstadiosAbierto) {
                 abrirModalEstadios(false);
+            } else if (estado.golesMenuAbierto) {
+                cerrarMenuGolesLobby();
             } else if (lobbyMdAjusteActivo) {
                 cerrarPickerLobbyMd();
+            } else if (estado.mobileModalActivo) {
+                cerrarMobileModal();
+            } else if (estado.lobbyPopoverActivo) {
+                cerrarPopoverSidebarLobby();
             } else if (formacionMenuAbierto) {
                 cerrarMenuFormacion();
             } else if (estado.replay && estado.replay.esHighlightPostPartido) {
                 cerrarHighlightPostPartido();
             } else {
-                const proximoVisible = !estado.panelVisible;
-                mostrarPanel(proximoVisible);
-                if (estado.sala && estado.sala.partido && soyAdmin()) {
-                    const pausado = !!estado.sala.partido.pausado;
-                    if (proximoVisible && !pausado) accion('partido:pausa');
-                    else if (!proximoVisible && pausado) accion('partido:pausa');
-                }
+                mostrarPanel(!estado.panelVisible);
             }
             return;
         }
@@ -7919,6 +9263,25 @@
         if (estado.replay && evento.code === 'Space') {
             evento.preventDefault();
             if (!evento.repeat) votarSkipReplay();
+            return;
+        }
+        if (
+            evento.code === 'Space'
+            && !evento.repeat
+            && estado.panelVisible
+            && estado.tabActiva === 'sala'
+            && !estado.modalEstadiosAbierto
+            && estado.sala
+            && !estado.sala.partido
+            && estado.specReplay.abierto
+            && estado.specReplay.goles
+            && estado.specReplay.goles.length > 0
+        ) {
+            evento.preventDefault();
+            if (document.activeElement && document.activeElement !== document.body) {
+                document.activeElement.blur();
+            }
+            alternarVistaLobbyPostPartido();
             return;
         }
         if (BITS_TECLA[evento.code]) {

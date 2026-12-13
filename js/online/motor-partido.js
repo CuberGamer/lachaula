@@ -93,7 +93,7 @@
                 cfg.combinarPoderes ? 1 : 0,
                 cfg.tiroPotente ? 1 : 0,
                 cfg.tiroEfecto ? 1 : 0,
-                cfg.efectoIntensidad ?? 0.4,
+                cfg.efectoIntensidad ?? 0.75,
                 cfg.potenciaFuerza ?? 1.85,
                 cfg.potenciaVelocidadCarga ?? 1,
                 JSON.stringify(cfg.potenciadoresActivos || [])
@@ -640,11 +640,14 @@
                     const fueGolazo = !enContra && !!f.lastTouchSuperKick;
                     const duracionBaseMs = (cfg.tiempoMin || 5) * 60 * 1000;
                     const transcurridoMs = Math.max(0, duracionBaseMs - partido.restanteMs) + (partido.overtime ? partido.overtimeMs : 0);
+                    const tiempoSeg = Math.max(0, Math.floor(transcurridoMs / 1000));
                     const minuto = Math.max(1, Math.floor(transcurridoMs / 60000) + 1);
                     const golInfo = {
                         equipo: equipoGol,
                         autor: autorObj ? autorObj.nombre : null,
+                        asistente: null,
                         minuto,
+                        tiempoSeg,
                         extra: !!partido.overtime,
                         enContra,
                         golazo: fueGolazo
@@ -666,6 +669,9 @@
                             superTiro: fueGolazo
                         });
                         notifsGol.forEach(n => {
+                            if (n.tipo === 'asistencia' && n.jugador) {
+                                golInfo.asistente = n.jugador;
+                            }
                             if (n.tipo === 'gol' || n.tipo === 'golazo') {
                                 callbacks.onEmitNotificacion(n);
                             }
@@ -836,6 +842,9 @@
                     niveles: {}
                 });
                 partido.inputs.set(jugador.id, { bits: 0, tickTecla: -1, ticksDesde: 0 });
+            }
+            if (!esPractica && indice === -1 && partido.puntuacion && typeof partido.puntuacion.registrarIngresoCambio === 'function') {
+                partido.puntuacion.registrarIngresoCambio(jugador);
             }
         }
 

@@ -649,7 +649,7 @@ io.on('connection', (socket) => {
             combinarPoderes: false,
             tiroPotente: false,
             tiroEfecto: false,
-            efectoIntensidad: 0.4,
+            efectoIntensidad: 0.75,
             potenciaFuerza: 1.85,
             potenciaVelocidadCarga: 1,
             equiposBloqueados: false,

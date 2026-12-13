@@ -678,10 +678,9 @@ test('MotorPartidoOnline end-to-end: estadio clásico solo con tiroEfecto (sin t
     assert.ok(deltaAngulo * (180 / Math.PI) > 10, 'la patada instantánea con tiroEfecto debe curvar');
 });
 
-test('normalizarAjustesTiro acota valores, usa efecto mínimo por defecto y escala delay/umbral según velocidad de carga', () => {
+test('normalizarAjustesTiro acota valores, usa efecto en 75% por defecto y escala delay/umbral según velocidad de carga', () => {
     const def = ReglasEspeciales.normalizarAjustesTiro();
-    assert.equal(def.efectoIntensidad, ReglasEspeciales.AJUSTES_TIRO_LIMITES.efectoIntensidad.min);
-    assert.equal(def.efectoIntensidad, 0.4);
+    assert.equal(def.efectoIntensidad, 0.75);
     assert.equal(def.potenciaFuerza, 1.85);
     assert.equal(def.potenciaVelocidadCarga, 1);
     assert.equal(def.powerDelayTicks, ReglasEspeciales.POWER_DELAY_TICKS);
@@ -984,11 +983,10 @@ test('PowerShot: soltar durante la zona muerta inicial no agrega nada de potenci
     assert.ok(cargaCompleta.speed > toqueCorto.speed * 1.75, 'al completar la carga debe aplicar toda la potencia extra');
 });
 
-test('PowerShot SOLO permite cargar y disparar cuando el jugador está tocando la pelota (no a distancia)', () => {
+test('PowerShot mantiene alcance normal: no permite patear desde lejos, pero mantiene conducción fluida cerca de la pelota', () => {
     const mapaClasico = { id: 'estadio_bombonera', name: 'La Bombonera', width: 1050, height: 500, goalHeight: 120, modo: 'normal' };
-    const eventos = [];
     const sala = {
-        id: 'TESTTC',
+        id: 'TESTRN',
         hostId: 'r1',
         jugadores: [
             { id: 'r1', nombre: 'Uno', equipo: 'red', admin: true },
@@ -1007,9 +1005,7 @@ test('PowerShot SOLO permite cargar y disparar cuando el jugador está tocando l
         },
         mapa: mapaClasico
     };
-    const motor = MotorPartido.crearMotorPartido({
-        onEmitEvento: ev => eventos.push(ev)
-    });
+    const motor = MotorPartido.crearMotorPartido({});
     motor.iniciarPartido({ sala, practica: false, iniciadorId: 'r1' });
     const p = motor.partidoActual;
     const f = p.fisica;
@@ -1019,58 +1015,42 @@ test('PowerShot SOLO permite cargar y disparar cuando el jugador está tocando l
     f.waitingForKickOff = false;
     pBlue.x = f.mapa.field.right - 60;
     pBlue.y = f.mapa.height * 0.5;
-
     const escala = f.mapa.escala || 1;
-    // 1. Sin tocar la pelota (6px, 10px, 20px y 30px de aire): NO carga y NO patea al soltar
-    for (const separacion of [6, 10, 20, 30]) {
+
+    // 1. Desde lejos (15px, 25px, 35px): NO carga y NO patea
+    for (const sep of [15, 25, 35]) {
         f.ball.x = f.mapa.width * 0.5;
         f.ball.y = f.mapa.height * 0.5;
         f.ball.vx = 0;
         f.ball.vy = 0;
-        pRed.x = f.ball.x - (pRed.r + f.ball.r + separacion * escala);
+        pRed.x = f.ball.x - (pRed.r + f.ball.r + sep * escala);
         pRed.y = f.ball.y;
         pRed.vx = 0;
         pRed.vy = 0;
 
         motor.recibirEntrada({ jugadorId: 'r1', bits: 16, tickTecla: 0 });
-        for (let t = 0; t < ReglasEspeciales.POWER_THRESHOLD_TICKS + 2; t += 1) {
-            motor.procesarTick({ sala });
-        }
-        assert.equal(p.reglasEspeciales.chargeRatioActual, 0, `a ${separacion}px de aire NO debe cargar PowerShot`);
-
+        for (let t = 0; t < 15; t += 1) motor.procesarTick({ sala });
         motor.recibirEntrada({ jugadorId: 'r1', bits: 0, tickTecla: 0 });
         motor.procesarTick({ sala });
-        assert.equal(Math.hypot(f.ball.vx, f.ball.vy), 0, `a ${separacion}px de aire NO debe patear la pelota`);
+        assert.equal(Math.hypot(f.ball.vx, f.ball.vy), 0, `a ${sep}px de distancia no debe poder patear la pelota`);
     }
-    assert.equal(eventos.filter(e => e.tipo === 'patada').length, 0, 'no debe emitirse ninguna patada sin tocar la pelota');
 
-    // 2. Cargar tocando la pelota al 100%, luego alejarse 10px y soltar: NO debe patear a distancia
+    // 2. En conducción corta (6px al cargar y soltar): sí carga y dispara normalmente sin fallar
     f.ball.x = f.mapa.width * 0.5;
     f.ball.y = f.mapa.height * 0.5;
     f.ball.vx = 0;
     f.ball.vy = 0;
-    pRed.x = f.ball.x - (pRed.r + f.ball.r + 2 * escala);
+    pRed.x = f.ball.x - (pRed.r + f.ball.r + 6 * escala);
     pRed.y = f.ball.y;
     motor.recibirEntrada({ jugadorId: 'r1', bits: 16, tickTecla: 0 });
-    for (let t = 0; t < ReglasEspeciales.POWER_THRESHOLD_TICKS; t += 1) {
-        motor.procesarTick({ sala });
-    }
-    assert.equal(p.reglasEspeciales.chargeRatioActual, 1, 'tocando la pelota debe llegar a carga 100%');
-
-    // Alejar al jugador fuera del rango de contacto justo antes de soltar
-    pRed.x = f.ball.x - (pRed.r + f.ball.r + 10 * escala);
+    for (let t = 0; t < ReglasEspeciales.POWER_THRESHOLD_TICKS; t += 1) motor.procesarTick({ sala });
+    assert.equal(p.reglasEspeciales.chargeRatioActual, 1);
     motor.recibirEntrada({ jugadorId: 'r1', bits: 0, tickTecla: 0 });
     motor.procesarTick({ sala });
-    assert.equal(Math.hypot(f.ball.vx, f.ball.vy), 0, 'incluso cargado al 100%, si no está tocando la pelota al soltar NO debe patear');
-
-    // 3. Tocando la pelota al soltar: dispara normalmente
-    pRed.x = f.ball.x - (pRed.r + f.ball.r + 2 * escala);
-    motor.recibirEntrada({ jugadorId: 'r1', bits: 16, tickTecla: 0 });
-    motor.procesarTick({ sala });
-    motor.recibirEntrada({ jugadorId: 'r1', bits: 0, tickTecla: 0 });
-    motor.procesarTick({ sala });
-    assert.ok(Math.hypot(f.ball.vx, f.ball.vy) > 4.5, 'tocando la pelota sí debe disparar');
+    assert.ok(Math.hypot(f.ball.vx, f.ball.vy) > 9, 'conduciendo cerca de la pelota sí debe disparar PowerShot');
 });
+
+
 
 
 

@@ -160,4 +160,75 @@ test('motor guarda clips de goles en orden cronologico para consulta post-partid
     assert.equal(c1.ok, true);
     assert.ok(c0.clip.frames.length > 0);
     assert.ok(c1.clip.frames.length > 0);
+    assert.equal(typeof resultadoFin.goles[0].tiempoSeg, 'number');
+    assert.ok(resultadoFin.goles[0].tiempoSeg >= 0);
+    assert.ok(resultadoFin.goles[1].tiempoSeg >= resultadoFin.goles[0].tiempoSeg);
 });
+
+test('motor registra tiempoSeg exacto y autor de asistencia en el gol', () => {
+    const motor = MotorPartido.crearMotorPartido({ aleatorio: () => 0.1 });
+    const sala = crearSalaTest();
+    sala.jugadores.push({ id: 'j3', nombre: 'Rojo 2', equipo: 'red', admin: false });
+    sala.config.replaysActivos = false;
+
+    motor.iniciarPartido({ sala, practica: false, iniciadorId: 'j1' });
+    const p = motor.partidoActual;
+    p.fisica.waitingForKickOff = false;
+
+    // Simular 65 segundos transcurridos y pase de j3 -> gol de j1
+    const duracionBaseMs = (sala.config.tiempoMin || 5) * 60 * 1000;
+    p.restanteMs = Math.max(1000, duracionBaseMs - 65000);
+    p.puntuacion.registrarToque(sala.jugadores[2], p.tick);
+    p.puntuacion.registrarToque(sala.jugadores[0], p.tick + 10);
+
+    p.fisica.ball.x = p.fisica.field.right - 1;
+    p.fisica.ball.y = p.fisica.mapa.height / 2;
+    p.fisica.ball.vx = 200;
+    p.fisica.ball.vy = 0;
+    p.fisica.lastTouch = 'j1';
+
+    for (let i = 0; i < 120 && p.marcador.red === 0; i += 1) {
+        motor.procesarTick({ sala });
+    }
+
+    assert.equal(p.marcador.red, 1);
+    assert.equal(p.goles.length, 1);
+    assert.equal(p.goles[0].autor, 'Rojo 1');
+    assert.equal(p.goles[0].asistente, 'Rojo 2');
+    assert.ok(Number.isInteger(p.goles[0].tiempoSeg));
+    assert.ok(p.goles[0].tiempoSeg >= 65 && p.goles[0].tiempoSeg <= 67);
+});
+
+test('motor marca entroDeCambio solo para jugadores que ingresan con el partido ya iniciado', () => {
+    const motor = MotorPartido.crearMotorPartido({ aleatorio: () => 0.1 });
+    const sala = crearSalaTest();
+    sala.config.replaysActivos = false;
+
+    const res = motor.iniciarPartido({ sala, practica: false, iniciadorId: 'j1' });
+    assert.equal(res.ok, true);
+
+    // Suplente entra al equipo rojo durante el partido
+    const suplente = { id: 'j3', nombre: 'Suplente 1', equipo: 'red', admin: false };
+    sala.jugadores.push(suplente);
+    motor.sincronizarJugador({ sala, jugador: suplente });
+
+    // Titular j1 sale a espectador y luego vuelve a entrar: NO debe quedar marcado como entroDeCambio
+    sala.jugadores[0].equipo = null;
+    motor.sincronizarJugador({ sala, jugador: sala.jugadores[0] });
+    sala.jugadores[0].equipo = 'red';
+    motor.sincronizarJugador({ sala, jugador: sala.jugadores[0] });
+
+    const resumen = motor.partidoActual.puntuacion.obtenerResumen(sala.jugadores);
+    const regTitularRojo = resumen.jugadores.find(j => j.id === 'j1');
+    const regTitularAzul = resumen.jugadores.find(j => j.id === 'j2');
+    const regSuplente = resumen.jugadores.find(j => j.id === 'j3');
+
+    assert.ok(regTitularRojo);
+    assert.ok(regTitularAzul);
+    assert.ok(regSuplente);
+    assert.equal(regTitularRojo.entroDeCambio, false);
+    assert.equal(regTitularAzul.entroDeCambio, false);
+    assert.equal(regSuplente.entroDeCambio, true);
+});
+
+

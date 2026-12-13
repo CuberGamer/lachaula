@@ -87,3 +87,36 @@ test('siguienteIndiceAutoReplay avanza en orden cronologico y vuelve al primero 
     assert.equal(Repeticion.siguienteIndiceAutoReplay(2, 3), 0);
 });
 
+test('formatearTiempoGol formatea minutos y segundos exactos con soporte de tiempo extra y respaldo legacy', () => {
+    assert.equal(Repeticion.formatearTiempoGol({ tiempoSeg: 0 }), '00:00');
+    assert.equal(Repeticion.formatearTiempoGol({ tiempoSeg: 42 }), '00:42');
+    assert.equal(Repeticion.formatearTiempoGol({ tiempoSeg: 84 }), '01:24');
+    assert.equal(Repeticion.formatearTiempoGol({ tiempoSeg: 312, extra: true }), '05:12 +');
+    assert.equal(Repeticion.formatearTiempoGol({ minuto: 3 }), '02:00');
+    assert.equal(Repeticion.formatearTiempoGol({ minuto: 5, extra: true }), '04:00 +');
+});
+
+test('filtrarGolesConReplay y formatearEtiquetaGol conservan tiempoSeg y asistente', () => {
+    const goles = [
+        { equipo: 'red', autor: 'Facu', asistente: 'Santi', minuto: 2, tiempoSeg: 79, tieneReplay: true },
+        { equipo: 'blue', autor: 'Leo', asistente: null, minuto: 4, tiempoSeg: 215, extra: true, tieneReplay: true }
+    ];
+    const filtrados = Repeticion.filtrarGolesConReplay(goles);
+    assert.equal(filtrados.length, 2);
+    assert.equal(filtrados[0].tiempoSeg, 79);
+    assert.equal(filtrados[0].asistente, 'Santi');
+    assert.equal(filtrados[1].tiempoSeg, 215);
+    assert.equal(filtrados[1].asistente, null);
+
+    const et = Repeticion.formatearEtiquetaGol(filtrados[0], 0, 2);
+    assert.equal(et.tiempoExacto, '01:19');
+    const etExtra = Repeticion.formatearEtiquetaGol(filtrados[1], 1, 2);
+    assert.equal(etExtra.tiempoExacto, '03:35 +');
+});
+
+test('alternarVistaLobbyReplay cambia entre replay y formacion solo si hay replays disponibles', () => {
+    assert.equal(Repeticion.alternarVistaLobbyReplay('replay', true), 'formacion');
+    assert.equal(Repeticion.alternarVistaLobbyReplay('formacion', true), 'replay');
+    assert.equal(Repeticion.alternarVistaLobbyReplay('formacion', false), 'formacion');
+    assert.equal(Repeticion.alternarVistaLobbyReplay('replay', false), 'formacion');
+});

@@ -114,6 +114,13 @@
         <section class="online-juego">
             <section class="broadcast-hud" aria-label="Marcador del partido" aria-live="polite">
                 <div class="broadcast-left">
+                    <button id="btnMovilHudMenu" class="mobile-hud-iconbtn" type="button" data-testid="btn-movil-hud-menu" aria-label="Menú de sala" title="Menú de sala">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="4" y1="7" x2="20" y2="7"/>
+                            <line x1="4" y1="12" x2="20" y2="12"/>
+                            <line x1="4" y1="17" x2="20" y2="17"/>
+                        </svg>
+                    </button>
                     <button id="hudBtnPelota" class="hud-action-btn hud-action-btn--ball" type="button" data-testid="hud-btn-pelota" title="Invocar o traer tu pelota de práctica a tus pies (Q)" hidden>
                         <span class="hud-ball-dot" aria-hidden="true"></span>
                         <span id="hudBtnPelotaTexto">Invocar pelota (Q)</span>
@@ -138,17 +145,13 @@
                     </div>
                 </div>
                 <div class="broadcast-actions">
-                    <div class="hud-match-group" id="hudMatchGroup">
-                        <button id="hudBtnPausa" class="hud-action-btn" type="button" title="Pausar o reanudar partido (P)" disabled>Pausa</button>
-                        <button id="hudBtnDetener" class="hud-action-btn hud-action-btn--danger" type="button" title="Detener partido" disabled>Detener</button>
-                        <button id="botonPanel" class="hud-action-btn hud-action-btn--menu" type="button" title="Mostrar u ocultar el menú de sala (Esc)">Menú</button>
-                        <button id="hudBtnChat" class="hud-action-btn hud-action-btn--chat" type="button" aria-expanded="false" aria-controls="chatPanel" data-testid="hud-btn-chat" title="Mostrar u ocultar el chat (Enter para escribir)">
-                            <span>Chat</span>
-                            <span id="chatUnreadBadge" class="hud-chat-badge" hidden>0</span>
-                        </button>
-                    </div>
                     <div id="hudConexionSlot" class="hud-conexion-slot"></div>
-                    <button id="salirSala" class="ssf-button ssf-button-danger online-exit-btn" type="button" aria-label="Salir de la sala">Exit</button>
+                    <button id="btnMovilHudChat" class="mobile-hud-iconbtn mobile-hud-iconbtn--chat" type="button" data-testid="btn-movil-hud-chat" aria-label="Chat de la sala" title="Chat de la sala">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                        </svg>
+                        <span id="movilHudChatBadge" class="lobby-mobile-chat-badge" data-testid="movil-hud-chat-badge" hidden>0</span>
+                    </button>
                 </div>
             </section>
 
@@ -156,8 +159,54 @@
                 <canvas id="cancha" data-testid="cancha-canvas"></canvas>
                 <canvas id="minimapa" class="fifa-minimapa" width="240" height="114" data-testid="fifa-minimapa" hidden aria-label="Minimapa táctico"></canvas>
 
+                <!-- Controles táctiles en partido (solo móvil) -->
+                <div id="mobileTouchControls" class="mobile-touch-controls" data-testid="mobile-touch-controls" aria-label="Controles táctiles de juego" hidden>
+                    <div id="touchMoveZone" class="touch-control-anchor touch-move-zone" data-modo="joystick" data-testid="touch-move-zone">
+                        <div id="touchJoystickBase" class="touch-joystick">
+                            <div class="touch-joystick__ring" aria-hidden="true"></div>
+                            <div id="touchJoystickKnob" class="touch-joystick__knob" aria-hidden="true"></div>
+                        </div>
+                        <div id="touchDpad" class="touch-dpad" hidden>
+                            <button class="touch-dpad__btn touch-dpad__btn--up" type="button" data-dpad-bit="1" aria-label="Arriba">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+                            </button>
+                            <button class="touch-dpad__btn touch-dpad__btn--left" type="button" data-dpad-bit="4" aria-label="Izquierda">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                            </button>
+                            <button class="touch-dpad__btn touch-dpad__btn--right" type="button" data-dpad-bit="8" aria-label="Derecha">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            </button>
+                            <button class="touch-dpad__btn touch-dpad__btn--down" type="button" data-dpad-bit="2" aria-label="Abajo">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <button id="touchKickBtn" class="touch-control-anchor touch-kick-btn" type="button" data-testid="touch-kick-btn" aria-label="Patear">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9.2"/>
+                            <path d="M12 7.2 L15.8 10 L14.3 14.5 H9.7 L8.2 10 Z" fill="currentColor" stroke="none"/>
+                        </svg>
+                    </button>
+                </div>
+
                 <!-- Notificaciones de jugadas y puntuación en vivo -->
                 <div id="notificacionesPartido" class="online-notificaciones" aria-live="polite"></div>
+
+                <!-- Indicador en partida cuando el juego está pausado -->
+                <div id="indicadorPausa" class="online-pausa-overlay" data-testid="indicador-pausa" role="status" aria-live="polite" hidden>
+                    <div class="online-pausa-pill">
+                        <span class="online-pausa-pill__ico" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                                <rect x="5" y="4" width="5" height="16" rx="1.4"/>
+                                <rect x="14" y="4" width="5" height="16" rx="1.4"/>
+                            </svg>
+                        </span>
+                        <div class="online-pausa-pill__txt">
+                            <strong class="online-pausa-pill__titulo">PARTIDO PAUSADO</strong>
+                            <span id="indicadorPausaSub" class="online-pausa-pill__sub">Esperando al administrador…</span>
+                        </div>
+                    </div>
+                </div>
 
                 <!-- HUD de repetición de gol -->
                 <div id="replayOverlay" class="replay-overlay" data-testid="replay-overlay" hidden>
@@ -279,7 +328,6 @@
                                 <div class="lobby-room-head lobby-room-head-card" data-testid="lobby-room-head-card">
                                     <h2 id="tituloSala" class="lobby-room-head__title" data-testid="titulo-sala">Sala</h2>
                                     <div class="lobby-room-head__actions">
-                                        <button id="panelBtnVolverJuego" class="online-mini online-panel__navbtn lobby-room-head__back" type="button" title="Volver al partido (Esc)" hidden>Volver</button>
                                         <button id="panelBtnSalir" class="online-mini online-panel__exitbtn lobby-room-head__exit" type="button" aria-label="Salir de la sala" title="Salir de la sala" data-testid="panel-btn-salir">
                                             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -307,16 +355,63 @@
                                                 <span id="siglaEscudoAzul" class="club-shield-sigla">RIV</span>
                                             </button>
                                         </div>
-                                        <div id="lobbyGolesLista" class="lobby-matchup-goles" data-testid="lobby-goles" hidden></div>
+                                        <button id="btnVerGolesMarcador" class="lobby-ver-goles-btn" type="button" data-testid="btn-ver-goles" aria-expanded="false" aria-controls="lobbyGolesMenu" aria-haspopup="dialog">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+                                                <path d="M12 7.5 L15.6 10.1 L14.2 14.3 H9.8 L8.4 10.1 Z" fill="currentColor"/>
+                                            </svg>
+                                            <span>Ver goles</span>
+                                        </button>
+                                    </div>
+                                    <div id="lobbyMobileActions" class="lobby-mobile-actions" data-testid="lobby-mobile-actions" aria-label="Accesos rápidos de sala">
+                                        <button id="btnMovilConfig" class="lobby-mobile-iconbtn" type="button" data-testid="btn-movil-config" aria-label="Configuración" title="Configuración">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="3"/>
+                                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                                            </svg>
+                                        </button>
+                                        <button id="btnMovilCancha" class="lobby-mobile-iconbtn" type="button" data-testid="btn-movil-cancha" aria-label="Cancha y estadios" title="Cancha y estadios">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="2" y="5" width="20" height="14" rx="2"/>
+                                                <line x1="12" y1="5" x2="12" y2="19"/>
+                                                <circle cx="12" cy="12" r="2.7"/>
+                                                <path d="M2 9.2h2.8v5.6H2"/>
+                                                <path d="M22 9.2h-2.8v5.6H22"/>
+                                            </svg>
+                                        </button>
+                                        <button id="btnMovilChat" class="lobby-mobile-iconbtn lobby-mobile-iconbtn--chat" type="button" data-testid="btn-movil-chat" aria-label="Chat de la sala" title="Chat de la sala">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                                            </svg>
+                                            <span id="movilChatBadge" class="lobby-mobile-chat-badge" data-testid="movil-chat-badge" hidden>0</span>
+                                        </button>
                                     </div>
                                     <div class="lobby-play-row">
+                                        <button id="btnJugarVolver" class="ssf-button ssf-button-primary lobby-play-btn lobby-jugar-btn" type="button" data-testid="btn-jugar-volver" title="Volver a la cancha" hidden>JUGAR</button>
                                         <button id="iniciarDetener" class="ssf-button ssf-button-primary lobby-play-btn" type="button" data-start="true">PLAY</button>
                                         <button id="btnPractica" class="ssf-button lobby-practice-btn" type="button" title="Entrar a practicar libremente en el estadio elegido">PRÁCTICA</button>
                                     </div>
                                 </div>
 
-                                <section id="lobbyMatchdayCard" class="lobby-matchday-card" data-testid="lobby-matchday-card" data-view="home" aria-label="Panel rápido de sala">
-                                    <div id="lobbyMdHome" class="lobby-md-home">
+                                <div id="lobbyConfigSlot" class="lobby-config-slot" data-testid="lobby-config-slot">
+                                    <button id="btnAbrirConfigCompacto" class="lobby-config-compact-btn" type="button" data-testid="btn-abrir-config-compacto" aria-expanded="false" aria-controls="lobbyMatchdayCard" hidden>
+                                        <span class="lobby-config-compact-btn__left">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="3"/>
+                                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                                            </svg>
+                                            <span>Configuraciones</span>
+                                        </span>
+                                        <svg class="ui-svg lobby-config-compact-btn__chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="15 18 9 12 15 6"/>
+                                        </svg>
+                                    </button>
+                                    <section id="lobbyMatchdayCard" class="lobby-matchday-card" data-testid="lobby-matchday-card" data-view="home" aria-label="Panel rápido de sala">
+                                        <div id="lobbyConfigPopoverHead" class="lobby-config-popover__head" hidden>
+                                            <strong class="lobby-config-popover__title">Configuraciones</strong>
+                                            <button id="btnCerrarConfigCompacto" class="lobby-goles-menu__close" type="button" data-testid="btn-cerrar-config-compacto" aria-label="Cerrar configuraciones">×</button>
+                                        </div>
+                                        <div id="lobbyMdHome" class="lobby-md-home">
                                         <div class="lobby-md-settings" aria-label="Ajustes rápidos">
                                             <div class="lobby-md-settings-row lobby-md-settings-row--3">
                                                 <button id="lobbyCfgTiempo" class="lobby-md-tile lobby-md-tile--hero" type="button" data-md-setting="tiempo" data-tip-key="tiempo" data-testid="lobby-cfg-tiempo">
@@ -366,7 +461,49 @@
                                                 <button id="lobbyBtnCopiarClave" class="lobby-md-passrow__btn" type="button" data-testid="lobby-btn-copiar-clave">Copiar</button>
                                             </div>
                                         </div>
+                                    </div>
 
+                                    <div id="lobbyMdPicker" class="lobby-md-picker" data-testid="lobby-md-picker" hidden>
+                                        <div class="lobby-md-picker__head">
+                                            <button id="lobbyMdPickerBack" class="lobby-md-back" type="button" data-testid="lobby-md-picker-back" aria-label="Volver">
+                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="15 18 9 12 15 6"/>
+                                                </svg>
+                                                <span>Volver</span>
+                                            </button>
+                                            <span id="lobbyMdPickerScope" class="lobby-md-scope">Sala</span>
+                                        </div>
+                                        <div class="lobby-md-picker__intro">
+                                            <strong id="lobbyMdPickerTitle" class="lobby-md-picker__title">Ajuste</strong>
+                                            <p id="lobbyMdPickerHint" class="lobby-md-picker__hint"></p>
+                                        </div>
+                                        <div id="lobbyMdPickerOptions" class="lobby-md-picker__options" role="listbox" aria-label="Opciones del ajuste"></div>
+                                    </div>
+                                    </section>
+                                </div>
+
+                                <div id="lobbyStadiumSlot" class="lobby-config-slot" data-testid="lobby-stadium-slot">
+                                    <button id="btnAbrirEstadioCompacto" class="lobby-config-compact-btn" type="button" data-testid="btn-abrir-estadio-compacto" aria-expanded="false" aria-controls="lobbyStadiumSection" hidden>
+                                        <span class="lobby-config-compact-btn__left">
+                                            <svg class="ui-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="2" y="5" width="20" height="14" rx="2"/>
+                                                <line x1="12" y1="5" x2="12" y2="19"/>
+                                                <circle cx="12" cy="12" r="2.7"/>
+                                            </svg>
+                                            <span class="lobby-config-compact-btn__text">
+                                                <span>Estadio</span>
+                                                <span id="btnEstadioCompactoNombre" class="lobby-config-compact-btn__val">—</span>
+                                            </span>
+                                        </span>
+                                        <svg class="ui-svg lobby-config-compact-btn__chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="15 18 9 12 15 6"/>
+                                        </svg>
+                                    </button>
+                                    <section id="lobbyStadiumSection" class="lobby-stadium-card-wrap" data-testid="lobby-stadium-section" aria-label="Estadios">
+                                        <div id="lobbyStadiumPopoverHead" class="lobby-config-popover__head" hidden>
+                                            <strong class="lobby-config-popover__title">Estadio</strong>
+                                            <button id="btnCerrarEstadioCompacto" class="lobby-goles-menu__close" type="button" data-testid="btn-cerrar-estadio-compacto" aria-label="Cerrar estadio">×</button>
+                                        </div>
                                         <button id="lobbyBtnEstadio" class="lobby-md-stadium-card" type="button" data-tip-key="estadio" data-testid="lobby-btn-estadio">
                                             <div class="lobby-md-stadium-card__preview">
                                                 <img id="lobbyEstadioThumb" class="lobby-md-stadium-card__img" alt="" hidden>
@@ -388,33 +525,34 @@
                                                 </span>
                                             </div>
                                         </button>
-                                    </div>
+                                    </section>
+                                </div>
 
-                                    <div id="lobbyMdPicker" class="lobby-md-picker" data-testid="lobby-md-picker" hidden>
-                                        <div class="lobby-md-picker__head">
-                                            <button id="lobbyMdPickerBack" class="lobby-md-back" type="button" data-testid="lobby-md-picker-back" aria-label="Volver">
-                                                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                    <polyline points="15 18 9 12 15 6"/>
-                                                </svg>
-                                                <span>Volver</span>
-                                            </button>
-                                            <span id="lobbyMdPickerScope" class="lobby-md-scope">Sala</span>
+                                <div id="lobbyDorsalSlot" class="lobby-config-slot" data-testid="lobby-dorsal-slot">
+                                    <button id="btnAbrirDorsalCompacto" class="lobby-config-compact-btn" type="button" data-testid="btn-abrir-dorsal-compacto" aria-expanded="false" aria-controls="lobbyDorsalQuick" hidden>
+                                        <span class="lobby-config-compact-btn__left">
+                                            <span id="btnDorsalCompactoBadge" class="lobby-dorsal-compact-disc" aria-hidden="true">10</span>
+                                            <span>Tu dorsal</span>
+                                        </span>
+                                        <svg class="ui-svg lobby-config-compact-btn__chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="15 18 9 12 15 6"/>
+                                        </svg>
+                                    </button>
+                                    <section id="lobbyDorsalQuick" class="lobby-md-dorsal lobby-dorsal-card" data-testid="lobby-dorsal-quick" aria-label="Tu dorsal">
+                                        <div id="lobbyDorsalPopoverHead" class="lobby-config-popover__head lobby-dorsal-popover__head" hidden>
+                                            <strong class="lobby-config-popover__title">Tu dorsal</strong>
+                                            <button id="btnCerrarDorsalCompacto" class="lobby-goles-menu__close" type="button" data-testid="btn-cerrar-dorsal-compacto" aria-label="Cerrar dorsal">×</button>
                                         </div>
-                                        <div class="lobby-md-picker__intro">
-                                            <strong id="lobbyMdPickerTitle" class="lobby-md-picker__title">Ajuste</strong>
-                                            <p id="lobbyMdPickerHint" class="lobby-md-picker__hint"></p>
+                                        <div class="lobby-md-dorsal__main">
+                                            <span id="lobbyDorsalPreview" class="lobby-md-disc" aria-hidden="true">10</span>
+                                            <label class="lobby-md-dorsal__editor" for="lobbyDorsalInput">
+                                                <span class="lobby-md-label">Tu dorsal</span>
+                                                <input id="lobbyDorsalInput" class="lobby-md-dorsal__input" type="text" maxlength="2" placeholder="10" aria-label="Elegir dorsal o emoji" data-testid="lobby-dorsal-input">
+                                            </label>
                                         </div>
-                                        <div id="lobbyMdPickerOptions" class="lobby-md-picker__options" role="listbox" aria-label="Opciones del ajuste"></div>
-                                    </div>
-                                </section>
-
-                                <section id="lobbyDorsalQuick" class="lobby-md-dorsal lobby-dorsal-card" data-testid="lobby-dorsal-quick" aria-label="Tu dorsal">
-                                    <span id="lobbyDorsalPreview" class="lobby-md-disc" aria-hidden="true">10</span>
-                                    <label class="lobby-md-dorsal__editor" for="lobbyDorsalInput">
-                                        <span class="lobby-md-label">Tu dorsal</span>
-                                        <input id="lobbyDorsalInput" class="lobby-md-dorsal__input" type="text" maxlength="2" placeholder="10" aria-label="Elegir dorsal o emoji" data-testid="lobby-dorsal-input">
-                                    </label>
-                                </section>
+                                        <div id="lobbyDorsalPresets" class="lobby-dorsal-presets" aria-label="Dorsales libres recomendados"></div>
+                                    </section>
+                                </div>
                             </aside>
 
                             <div class="lobby-sala-main">
@@ -455,7 +593,7 @@
                                                 <div class="tactica-mitad tactica-mitad--blue" aria-hidden="true"></div>
 
                                                 <div class="tactica-pitch-corner tactica-pitch-corner--red">
-                                                    <div class="tactica-pitch-team tactica-pitch-team--red">
+                                                    <div id="tacticaTeamBtnRojo" class="tactica-pitch-team tactica-pitch-team--red" data-mobile-join="red" data-testid="tactica-team-btn-red">
                                                         <img id="tacticaEscudoRojo" class="tactica-pitch-team__crest" alt="Escudo local">
                                                         <span id="tacticaNombreRojo" class="tactica-pitch-team__nombre">BOCA JUNIORS</span>
                                                         <span id="tacticaCuentaRojo" class="tactica-team-cuenta">0</span>
@@ -464,7 +602,7 @@
                                                 </div>
 
                                                 <div class="tactica-pitch-center-top">
-                                                    <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido" hidden>
+                                                    <button id="btnVerRepeticionesLobby" class="tactica-replay-switch" type="button" data-testid="btn-ver-repeticiones-lobby" title="Ver repeticiones del último partido (Espacio)" hidden>
                                                         <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
                                                             <polygon points="7 4 20 12 7 20 7 4"/>
                                                         </svg>
@@ -474,7 +612,7 @@
 
                                                 <div class="tactica-pitch-corner tactica-pitch-corner--blue">
                                                     <button id="tacticaUnirmeAzul" class="online-mini tactica-join-btn" type="button" data-tactica-unirme="blue">Unirme</button>
-                                                    <div class="tactica-pitch-team tactica-pitch-team--blue">
+                                                    <div id="tacticaTeamBtnAzul" class="tactica-pitch-team tactica-pitch-team--blue" data-mobile-join="blue" data-testid="tactica-team-btn-blue">
                                                         <span id="tacticaCuentaAzul" class="tactica-team-cuenta">0</span>
                                                         <span id="tacticaNombreAzul" class="tactica-pitch-team__nombre">RIVER PLATE</span>
                                                         <img id="tacticaEscudoAzul" class="tactica-pitch-team__crest" alt="Escudo visitante">
@@ -556,7 +694,7 @@
                                                                 <span class="spec-replay__overlay-dot" aria-hidden="true"></span>
                                                                 <span id="specReplayOverlayText" class="spec-replay__overlay-text">—</span>
                                                             </div>
-                                                            <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones" hidden>
+                                                            <button id="btnVolverFormaciones" class="spec-replay__formbtn" type="button" data-testid="btn-volver-formaciones" title="Volver a la pizarra de formaciones (Espacio)" hidden>
                                                                 <svg class="ui-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                                     <rect x="2" y="4" width="20" height="16" rx="2.5"/>
                                                                     <line x1="12" y1="4" x2="12" y2="20"/>
@@ -581,6 +719,53 @@
                                         </div>
                                     </div>
 
+                                    <div id="lobbyMobileTacticaBar" class="lobby-mobile-tactica-bar" data-testid="lobby-mobile-tactica-bar" aria-label="Controles de formación">
+                                        <div class="lobby-mobile-tactica-group">
+                                            <button id="btnMovilFormacionRojo" class="lobby-mobile-tactica-btn lobby-mobile-tactica-btn--red" type="button" data-testid="btn-movil-formacion-red" aria-label="Formación equipo local" title="Formación equipo local">
+                                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/>
+                                                    <line x1="12" y1="4.5" x2="12" y2="19.5"/>
+                                                    <circle cx="7" cy="9" r="1.4" fill="currentColor" stroke="none"/>
+                                                    <circle cx="7" cy="15" r="1.4" fill="currentColor" stroke="none"/>
+                                                    <circle cx="17" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                                                </svg>
+                                            </button>
+                                            <button id="btnMovilBloquearRojo" class="lobby-mobile-tactica-btn" type="button" data-testid="btn-movil-bloquear-red" aria-label="Bloquear formación local" title="Bloquear formación local" hidden>
+                                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                    <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        <div class="lobby-mobile-tactica-group lobby-mobile-tactica-group--center">
+                                            <button id="btnMovilSoloAdminEquipos" class="lobby-mobile-tactica-btn" type="button" data-testid="btn-movil-solo-admin-equipos" aria-label="Equipos libres o solo admin" title="Equipos libres o solo admin" hidden>
+                                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                                                    <circle cx="9" cy="7" r="3.5"/>
+                                                    <rect x="15" y="10" width="7" height="6" rx="1.5"/>
+                                                    <path d="M16.8 10V8.2a1.7 1.7 0 0 1 3.4 0V10"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                        <div class="lobby-mobile-tactica-group">
+                                            <button id="btnMovilBloquearAzul" class="lobby-mobile-tactica-btn" type="button" data-testid="btn-movil-bloquear-blue" aria-label="Bloquear formación visitante" title="Bloquear formación visitante" hidden>
+                                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+                                                    <path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>
+                                                </svg>
+                                            </button>
+                                            <button id="btnMovilFormacionAzul" class="lobby-mobile-tactica-btn lobby-mobile-tactica-btn--blue" type="button" data-testid="btn-movil-formacion-blue" aria-label="Formación equipo visitante" title="Formación equipo visitante">
+                                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/>
+                                                    <line x1="12" y1="4.5" x2="12" y2="19.5"/>
+                                                    <circle cx="7" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+                                                    <circle cx="17" cy="9" r="1.4" fill="currentColor" stroke="none"/>
+                                                    <circle cx="17" cy="15" r="1.4" fill="currentColor" stroke="none"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+
                                     <div class="tactica-bottom-row" data-testid="tactica-bottom-row">
                                         <section id="tacticaBanco" class="tactica-banco" data-testid="tactica-banco" aria-label="Banco de suplentes">
                                             <img class="tactica-banco__bg-img" src="/img/banco-suplentes.jpg" alt="" aria-hidden="true" referrerpolicy="no-referrer">
@@ -588,18 +773,20 @@
                                             <div class="tactica-banco__head">
                                                 <h3>BANCO DE SUPLENTES <span id="tacticaCuentaBanco">0</span></h3>
                                                 <div class="tactica-banco__acciones">
-                                                    <button id="tacticaUnirmeBanco" class="online-mini" type="button" data-tactica-unirme="">Ir al banco</button>
+                                                    <button id="tacticaUnirmeBanco" class="online-mini tactica-banco-btn" type="button" data-tactica-unirme="" aria-label="Ir al banco" title="Ir al banco">
+                                                        <svg class="ui-svg tactica-banco-btn__ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M12 4v9"/>
+                                                            <polyline points="8.5 9.5 12 13 15.5 9.5"/>
+                                                            <rect x="3" y="15.5" width="18" height="3" rx="1.2"/>
+                                                            <line x1="6" y1="18.5" x2="6" y2="21"/>
+                                                            <line x1="18" y1="18.5" x2="18" y2="21"/>
+                                                        </svg>
+                                                        <span class="tactica-banco-btn__txt">Ir al banco</span>
+                                                    </button>
                                                 </div>
                                             </div>
                                             <div id="tacticaBancoLista" class="tactica-banco__lista"></div>
                                         </section>
-                                        <button id="panelBtnChat" class="online-mini online-panel__chatbtn tactica-bench-chat" type="button" aria-expanded="false" aria-controls="chatPanel" data-testid="panel-btn-chat" title="Mostrar u ocultar el chat (Enter)">
-                                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                                            </svg>
-                                            <span>Chat</span>
-                                            <span id="panelChatUnreadBadge" class="hud-chat-badge hud-chat-badge--mini" hidden>0</span>
-                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -762,18 +949,16 @@
 
                 <div id="chatPreviewFeed" class="chat-preview-feed" aria-live="polite" hidden></div>
 
-                <aside id="chatPanel" class="online-chat panel-card ssf-card" data-testid="chat-panel" aria-label="Chat de la sala" hidden>
-                    <div class="online-chat__header">
-                        <h2 class="ssf-subtitle">Chat</h2>
-                        <button id="btnPlegarChat" class="online-chat__collapse" type="button" aria-label="Plegar chat" title="Plegar chat" data-testid="btn-plegar-chat">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <polyline points="6 9 12 15 18 9"/>
+                <aside id="chatPanel" class="online-chat online-chat--bar" data-testid="chat-panel" aria-label="Chat de la sala">
+                    <div id="chatMensajes" class="online-chat__mensajes" tabindex="-1" aria-live="polite" hidden></div>
+                    <form id="formChat" class="online-chat__form">
+                        <input id="chatTexto" type="text" maxlength="140" placeholder="Escribir en el chat… (Enter)" autocomplete="off" aria-label="Escribir mensaje en el chat">
+                        <span id="chatUnreadBadge" class="hud-chat-badge hud-chat-badge--bar" hidden>0</span>
+                        <button id="btnPlegarChat" class="online-chat__collapse" type="button" aria-expanded="false" aria-controls="chatMensajes" aria-label="Mostrar historial del chat" title="Mostrar historial del chat" data-testid="btn-plegar-chat">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="18 15 12 9 6 15"/>
                             </svg>
                         </button>
-                    </div>
-                    <div id="chatMensajes" class="online-chat__mensajes" aria-live="polite"></div>
-                    <form id="formChat" class="online-chat__form">
-                        <input id="chatTexto" type="text" maxlength="140" placeholder="Enter para escribir…" autocomplete="off">
                     </form>
                 </aside>
             </div>
@@ -839,6 +1024,193 @@
     </dialog>
 
     <aside id="jugadorStatsTooltip" class="jugador-stats-tooltip" role="tooltip" data-testid="jugador-stats-tooltip" hidden></aside>
+    <section id="lobbyGolesMenu" class="lobby-goles-menu" role="dialog" aria-label="Goles y repeticiones del partido" data-testid="lobby-goles-menu" hidden></section>
+    <div id="lobbyConfigPopoverHost" class="lobby-config-popover-host" role="dialog" aria-label="Panel lateral de la sala" data-testid="lobby-config-popover-host" hidden></div>
+
+    <!-- Panel móvil pantalla completa: Configuración y Dorsal -->
+    <div id="mobileModalConfig" class="mobile-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="mobileModalConfigTitle" data-testid="mobile-modal-config" hidden>
+        <div class="mobile-sheet mobile-sheet--config">
+            <header class="mobile-sheet__head">
+                <div class="mobile-sheet__titles">
+                    <h3 id="mobileModalConfigTitle" class="mobile-sheet__title">Configuración</h3>
+                    <span id="mobileConfigMeta" class="mobile-sheet__sub">Ajustes de la sala y dorsal</span>
+                </div>
+                <button id="btnCerrarMobileConfig" class="stadium-modal-close mobile-sheet__close" type="button" data-testid="btn-cerrar-mobile-config" aria-label="Cerrar configuración">
+                    <span>Listo</span>
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </header>
+            <div class="mobile-sheet__body mobile-config-grid">
+                <section class="mobile-config-col" aria-label="Reglas del partido">
+                    <div class="mobile-sheet__sec-head">
+                        <span class="mobile-sheet__sec-label">Reglas del partido</span>
+                        <span id="mobileConfigPermiso" class="mobile-sheet__sec-hint">Administrador</span>
+                    </div>
+                    <div id="mobileConfigCardHost" class="mobile-sheet__host" data-testid="mobile-config-card-host"></div>
+                </section>
+                <section class="mobile-config-col mobile-config-col--side" aria-label="Dorsal y sala">
+                    <div class="mobile-sheet__sec-head">
+                        <span class="mobile-sheet__sec-label">Tu dorsal</span>
+                        <span id="mobileDorsalClubHint" class="mobile-sheet__sec-hint">Camiseta en cancha</span>
+                    </div>
+                    <div id="mobileDorsalCardHost" class="mobile-sheet__host" data-testid="mobile-dorsal-card-host"></div>
+                    <button id="btnMobileControlesTactiles" class="mobile-touch-cfg-btn" type="button" data-testid="btn-mobile-controles-tactiles">
+                        <span class="mobile-touch-cfg-btn__left">
+                            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="2" y="6" width="20" height="12" rx="4"/>
+                                <line x1="6" y1="12" x2="10" y2="12"/>
+                                <line x1="8" y1="10" x2="8" y2="14"/>
+                                <circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>
+                                <circle cx="18" cy="13" r="1" fill="currentColor" stroke="none"/>
+                            </svg>
+                            <span class="mobile-touch-cfg-btn__meta">
+                                <strong>Controles táctiles</strong>
+                                <span id="mobileTouchResumen" class="mobile-touch-cfg-btn__sub">Joystick · 100%</span>
+                            </span>
+                        </span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="9 18 15 12 9 6"/>
+                        </svg>
+                    </button>
+                    <div class="mobile-room-actions" aria-label="Acciones de la sala">
+                        <button id="btnMobileCopiarLink" class="mobile-room-action-btn" type="button" data-testid="btn-mobile-copiar-link">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                            </svg>
+                            <span>Copiar link de sala</span>
+                        </button>
+                        <button id="btnMobileSalirSala" class="mobile-room-action-btn mobile-room-action-btn--danger" type="button" data-testid="btn-mobile-salir-sala">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                                <polyline points="16 17 21 12 16 7"/>
+                                <line x1="21" y1="12" x2="9" y2="12"/>
+                            </svg>
+                            <span>Salir de la sala</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel móvil pantalla completa: Configurador de Controles Táctiles -->
+    <div id="mobileModalTouchConfig" class="mobile-sheet-backdrop mobile-sheet-backdrop--top" role="dialog" aria-modal="true" aria-labelledby="mobileTouchConfigTitle" data-testid="mobile-modal-touch-config" hidden>
+        <div class="mobile-sheet mobile-sheet--touch-editor">
+            <header class="mobile-sheet__head">
+                <div class="mobile-sheet__titles">
+                    <h3 id="mobileTouchConfigTitle" class="mobile-sheet__title">Controles táctiles</h3>
+                    <span class="mobile-sheet__sub">Arrastrá los botones para ubicarlos</span>
+                </div>
+                <div class="touch-editor-head-actions">
+                    <button id="btnTouchReset" class="touch-editor-reset-btn" type="button" data-testid="btn-touch-reset">Restablecer</button>
+                    <button id="btnCerrarMobileTouchConfig" class="stadium-modal-close mobile-sheet__close" type="button" data-testid="btn-cerrar-mobile-touch-config" aria-label="Guardar y cerrar controles táctiles">
+                        <span>Guardar</span>
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+            <div class="touch-editor-workspace">
+                <div id="touchEditorStage" class="touch-editor-stage" data-testid="touch-editor-stage">
+                    <svg class="touch-editor-stage__lines" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+                        <rect x="26" y="22" width="948" height="456" rx="4" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+                        <line x1="500" y1="22" x2="500" y2="478" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+                        <circle cx="500" cy="250" r="68" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4"/>
+                    </svg>
+                    <div id="touchEditorMov" class="touch-editor-handle touch-editor-handle--mov" data-editor-control="posMov" data-testid="touch-editor-mov" role="slider" aria-label="Posición del control de movimiento" tabindex="0">
+                        <div id="touchEditorMovPreview" class="touch-joystick touch-joystick--preview">
+                            <div class="touch-joystick__ring"></div>
+                            <div class="touch-joystick__knob"></div>
+                        </div>
+                        <span class="touch-editor-handle__tag">Mover</span>
+                    </div>
+                    <div id="touchEditorKick" class="touch-editor-handle touch-editor-handle--kick" data-editor-control="posKick" data-testid="touch-editor-kick" role="slider" aria-label="Posición del botón patear" tabindex="0">
+                        <div class="touch-kick-btn touch-kick-btn--preview">
+                            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9.2"/>
+                                <path d="M12 7.2 L15.8 10 L14.3 14.5 H9.7 L8.2 10 Z" fill="currentColor" stroke="none"/>
+                            </svg>
+                        </div>
+                        <span class="touch-editor-handle__tag">Patear</span>
+                    </div>
+                </div>
+                <div class="touch-editor-dock" aria-label="Opciones de controles táctiles">
+                    <div class="touch-editor-ctrl">
+                        <span class="touch-editor-ctrl__label">Tipo</span>
+                        <div class="touch-editor-seg">
+                            <button id="btnTouchModoJoystick" class="touch-editor-seg__btn" type="button" data-touch-modo="joystick" data-testid="btn-touch-modo-joystick">Joystick</button>
+                            <button id="btnTouchModoDpad" class="touch-editor-seg__btn" type="button" data-touch-modo="dpad" data-testid="btn-touch-modo-dpad">Cruceta</button>
+                        </div>
+                    </div>
+                    <label class="touch-editor-ctrl touch-editor-ctrl--range" for="touchRangeEscala">
+                        <span class="touch-editor-ctrl__label">Tamaño <strong id="touchValEscala">100%</strong></span>
+                        <input id="touchRangeEscala" type="range" min="75" max="140" step="5" value="100" data-testid="touch-range-escala">
+                    </label>
+                    <label class="touch-editor-ctrl touch-editor-ctrl--range" for="touchRangeOpacidad">
+                        <span class="touch-editor-ctrl__label">Opacidad <strong id="touchValOpacidad">72%</strong></span>
+                        <input id="touchRangeOpacidad" type="range" min="30" max="100" step="5" value="72" data-testid="touch-range-opacidad">
+                    </label>
+                    <div class="touch-editor-ctrl touch-editor-ctrl--toggles">
+                        <button id="btnTouchZurdo" class="touch-editor-toggle" type="button" data-testid="btn-touch-zurdo" aria-pressed="false">Invertir lados</button>
+                        <button id="btnTouchActivo" class="touch-editor-toggle touch-editor-toggle--on" type="button" data-testid="btn-touch-activo" aria-pressed="true">Activos</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel móvil pantalla completa: Chat de la sala -->
+    <div id="mobileModalChat" class="mobile-sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="mobileModalChatTitle" data-testid="mobile-modal-chat" hidden>
+        <div class="mobile-sheet mobile-sheet--chat">
+            <header class="mobile-sheet__head">
+                <div class="mobile-sheet__titles">
+                    <h3 id="mobileModalChatTitle" class="mobile-sheet__title">Chat de la sala</h3>
+                    <span id="mobileChatMeta" class="mobile-sheet__sub">En vivo</span>
+                </div>
+                <button id="btnCerrarMobileChat" class="stadium-modal-close mobile-sheet__close" type="button" data-testid="btn-cerrar-mobile-chat" aria-label="Cerrar chat">
+                    <span>Listo</span>
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </header>
+            <div class="mobile-chat-body">
+                <div id="mobileChatVacio" class="mobile-chat-empty" data-testid="mobile-chat-vacio">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                    </svg>
+                    <p>Todavía no hay mensajes en la sala.</p>
+                </div>
+                <div id="mobileChatLista" class="mobile-chat-lista" data-testid="mobile-chat-lista" aria-live="polite"></div>
+            </div>
+            <div class="mobile-chat-foot">
+                <div id="mobileChatQuickReplies" class="mobile-chat-quick" aria-label="Mensajes rápidos">
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="¡Buena!">¡Buena!</button>
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="Pasa">Pasa</button>
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="Listo">Listo</button>
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="GG">GG</button>
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="Cambio">Cambio</button>
+                    <button class="mobile-chat-quick__btn" type="button" data-quick-msg="Defiendo">Defiendo</button>
+                </div>
+                <form id="formMobileChat" class="mobile-chat-composer" data-testid="form-mobile-chat">
+                    <input id="mobileChatTexto" class="mobile-chat-composer__input" type="text" maxlength="140" placeholder="Escribí un mensaje…" autocomplete="off" aria-label="Escribir mensaje en el chat" data-testid="mobile-chat-texto">
+                    <button class="mobile-chat-composer__send" type="submit" data-testid="mobile-chat-enviar" aria-label="Enviar mensaje">
+                        <span>Enviar</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="22" y1="2" x2="11" y2="13"/>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="../js/arcade/sonidos.js"></script>
@@ -856,6 +1228,8 @@
     <script src="../js/online/motor-partido.js"></script>
     <script src="../js/online/p2p.js"></script>
     <script src="../js/online/chat-estado.js"></script>
+    <script src="../js/online/layout-lobby.js"></script>
+    <script src="../js/online/controles-tactiles.js"></script>
     <script src="../js/online/cliente.js"></script>
 </body>
 </html>
